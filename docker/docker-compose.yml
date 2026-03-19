@@ -1,0 +1,91 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: inkspire_postgres
+    environment:
+      POSTGRES_USER: inkspire
+      POSTGRES_PASSWORD: inkspire_password
+      POSTGRES_DB: inkspire
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inkspire"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - inkspire_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: inkspire_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - inkspire_network
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: inkspire_backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://inkspire:inkspire_password@postgres:5432/inkspire
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:-your-secret-key-change-in-production}
+      JWT_ALGORITHM: HS256
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: 43200
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      NVIDIA_API_KEY: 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
+      DEFAULT_LLM_PROVIDER: nvidia
+      DEFAULT_LLM_MODEL: qwen/qwen3.5-122b-a10b
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ../backend:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    networks:
+      - inkspire_network
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: inkspire_frontend
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ../frontend:/app
+      - /app/node_modules
+      - /app/.next
+    command: npm run dev
+    networks:
+      - inkspire_network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  inkspire_network:
+    driver: bridge
