@@ -35,6 +35,7 @@ class Novel(Base):
     chapters = relationship("Chapter", back_populates="novel", cascade="all, delete-orphan")
     generation_tasks = relationship("GenerationTask", back_populates="novel", cascade="all, delete-orphan")
     publication = relationship("Publication", back_populates="novel", uselist=False, cascade="all, delete-orphan")
+    writing_examples = relationship("WritingExample", back_populates="source_novel")
 
     def __repr__(self):
         return f"<Novel(id={self.id}, title={self.title}, genre={self.genre}, status={self.status})>"
