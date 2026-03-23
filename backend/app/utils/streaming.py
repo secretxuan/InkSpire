@@ -33,6 +33,8 @@ async def stream_generation(
             async for chunk in generator:
                 # Check if client disconnected
                 if await request.is_disconnected():
+                    if hasattr(generator, "aclose"):
+                        await generator.aclose()
                     break
 
                 # Format as SSE
@@ -49,6 +51,12 @@ async def stream_generation(
             error_data = json.dumps({"status": "error", "error": str(e)})
             yield f"event: {event_type}\n"
             yield f"data: {error_data}\n\n"
+        finally:
+            if hasattr(generator, "aclose"):
+                try:
+                    await generator.aclose()
+                except Exception:
+                    pass
 
     return StreamingResponse(
         event_stream(),

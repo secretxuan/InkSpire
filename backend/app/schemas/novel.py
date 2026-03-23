@@ -47,6 +47,13 @@ class NovelResponse(NovelBase):
 class OutlineCreate(BaseModel):
     user_responses: Optional[dict] = None
     llm_provider: Optional[str] = None  # Will use DEFAULT_LLM_PROVIDER if not specified
+    force: bool = False
+    target_chapters: Optional[int] = Field(default=None, ge=1, le=500)
+
+
+class OutlineUpdate(BaseModel):
+    content: str = Field(..., min_length=10)
+    total_chapters: Optional[int] = Field(default=None, ge=1, le=500)
 
 
 class OutlineResponse(BaseModel):
