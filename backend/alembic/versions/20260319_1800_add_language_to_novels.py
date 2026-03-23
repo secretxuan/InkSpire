@@ -17,10 +17,15 @@ depends_on = None
 
 
 def upgrade():
-    # Add language column to novels table
-    op.add_column('novels',
-                  sa.Column('language', sa.String(10), nullable=False, server_default='en')
-                  )
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    columns = {col["name"] for col in inspector.get_columns("novels")}
+
+    # Add language column only when it does not already exist.
+    if "language" not in columns:
+        op.add_column('novels',
+                      sa.Column('language', sa.String(10), nullable=False, server_default='en')
+                      )
 
     # Update existing novels based on genre or content
     # Chinese genres should be marked as Chinese
@@ -33,5 +38,10 @@ def upgrade():
 
 
 def downgrade():
-    # Remove language column
-    op.drop_column('novels', 'language')
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    columns = {col["name"] for col in inspector.get_columns("novels")}
+
+    # Remove language column only when present.
+    if "language" in columns:
+        op.drop_column('novels', 'language')

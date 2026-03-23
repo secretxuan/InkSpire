@@ -9,6 +9,7 @@ from app.models.novel import Novel
 from app.models.chapter import Chapter
 from app.schemas.novel import ChapterResponse, ChapterUpdate
 from app.core.security import get_current_active_user
+from app.utils.text_utils import calculate_mixed_word_count
 
 router = APIRouter()
 
@@ -130,7 +131,7 @@ async def update_chapter(
 
     if chapter_update.content is not None:
         chapter.content = chapter_update.content
-        chapter.word_count = len(chapter_update.content.split())
+        chapter.word_count = calculate_mixed_word_count(chapter_update.content)
         chapter.version += 1  # Increment version for edits
 
     await db.commit()

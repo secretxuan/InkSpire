@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.db.session import get_db
 from app.models.user import User
 from app.models.novel import Novel
+from app.models.outline import Outline
 from app.core.dialogue_manager import DialogueManager
 from app.core.security import get_current_active_user
 
@@ -32,6 +33,10 @@ class DialogueEndResponse(BaseModel):
     message: str
 
 
+class ConfirmOutlineRequest(BaseModel):
+    target_chapters: Optional[int] = None
+
+
 @router.post("/start", response_model=DialogueStartResponse)
 async def start_dialogue(
     novel_id: int,
@@ -52,6 +57,18 @@ async def start_dialogue(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Novel not found"
         )
+
+    # Idempotency and final consistency guard: do not regenerate outline if it already exists.
+    outline_result = await db.execute(
+        select(Outline).where(Outline.novel_id == novel_id)
+    )
+    existing_outline = outline_result.scalar_one_or_none()
+    if existing_outline:
+        return {
+            "message": "Detailed outline already exists",
+            "outline_id": existing_outline.id,
+            "outline_generated": True,
+        }
 
     # Start dialogue
     manager = DialogueManager(db)
@@ -153,6 +170,7 @@ async def end_dialogue(
 @router.post("/confirm")
 async def confirm_outline(
     novel_id: int,
+    payload: Optional[ConfirmOutlineRequest] = None,
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -184,16 +202,27 @@ async def confirm_outline(
         # Get user responses
         import json
         user_responses = json.loads(novel.user_responses) if novel.user_responses else {}
+        if payload and payload.target_chapters is not None:
+            user_responses["__target_chapters"] = payload.target_chapters
+            novel.user_responses = json.dumps(user_responses)
+            await db.commit()
 
         # Generate outline
-        outline = await generator.generate_outline(
+        outline_content = await generator.generate_outline(
             novel_id=novel_id,
-            user_responses=user_responses
+            user_responses=user_responses,
+            target_chapters=payload.target_chapters if payload else None,
         )
+
+        outline_result = await db.execute(
+            select(Outline).where(Outline.novel_id == novel_id)
+        )
+        outline = outline_result.scalar_one_or_none()
 
         return {
             "message": "Detailed outline generated successfully",
-            "outline_id": outline.id
+            "outline_id": outline.id if outline else None,
+            "outline_generated": bool(outline_content)
         }
     except Exception as e:
         raise HTTPException(
