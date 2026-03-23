@@ -7,7 +7,7 @@ import time
 import logging
 
 from app.api.v1 import api_router
-from app.db.session import engine
+from app.db.session import engine, ensure_sqlite_schema_compatibility
 from app.core.errors import (
     APIError,
     api_error_handler,
@@ -28,6 +28,7 @@ async def lifespan(app: FastAPI):
     """Lifespan events for startup and shutdown"""
     # Startup
     logger.info("Starting up InkSpire API...")
+    await ensure_sqlite_schema_compatibility()
     yield
     # Shutdown
     logger.info("Shutting down InkSpire API...")
@@ -35,7 +36,10 @@ async def lifespan(app: FastAPI):
 
 
 # Configure CORS - MUST be before creating the app
-origins = os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+origins = os.getenv(
+    "CORS_ORIGINS",
+    "http://localhost:3000,http://localhost:3001,http://localhost:3002",
+).split(",")
 
 # Create FastAPI app
 app = FastAPI(

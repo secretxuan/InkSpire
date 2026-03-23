@@ -3,14 +3,23 @@ PromptEngine - Genre-specific prompt templates
 
 This module provides optimized prompts for different literary genres,
 ensuring the AI generates content appropriate to each genre's conventions.
+
+Enhanced with Chinese genre support and detailed genre profiles.
 """
 
-from typing import Optional, Dict
+from typing import Optional, Dict, List, Union
 from enum import Enum
+
+# Import the new Genre system
+try:
+    from app.core.genres import Genre as NewGenre, GenreProfile
+    USE_NEW_GENRE_SYSTEM = True
+except ImportError:
+    USE_NEW_GENRE_SYSTEM = False
 
 
 class Genre(str, Enum):
-    """Supported novel genres"""
+    """Supported novel genres (legacy for compatibility)"""
     FANTASY = "fantasy"
     SCIENCE_FICTION = "sci_fi"
     MYSTERY = "mystery"
@@ -33,6 +42,314 @@ class Genre(str, Enum):
 
 class PromptEngine:
     """Genre-specific prompt generation"""
+
+    def __init__(self):
+        """Initialize PromptEngine"""
+        self.genre_profiles = GenreProfile() if USE_NEW_GENRE_SYSTEM else None
+
+    def get_genre_specific_prompt(self, genre: Union[str, Enum]) -> str:
+        """
+        Get a detailed prompt for a specific genre (new system)
+
+        Args:
+            genre: The genre (can be string or Enum)
+
+        Returns:
+            Detailed prompt string with genre-specific instructions
+        """
+        if not USE_NEW_GENRE_SYSTEM:
+            # Fallback to old system
+            if isinstance(genre, str):
+                genre = Genre(genre.lower().replace(" ", "_").replace("-", "_"))
+            return self.GENRE_SYSTEM_PROMPTS.get(genre, self.GENRE_SYSTEM_PROMPTS[Genre.GENERAL_FICTION])
+
+        # Use new Genre system
+        if isinstance(genre, str):
+            # Try to convert string to NewGenre
+            try:
+                genre = NewGenre(genre)
+            except ValueError:
+                # Try to map old genre names to new ones
+                genre_mapping = {
+                    "fantasy": NewGenre.FANTASY,
+                    "sci_fi": NewGenre.SCIFI,
+                    "science_fiction": NewGenre.SCIFI,
+                    "romance": NewGenre.ROMANCE,
+                    "mystery": NewGenre.MYSTERY,
+                    "wuxia": NewGenre.WUXIA,
+                    "xianxia": NewGenre.FANTASY,  # Map to fantasy for now
+                    "xuanhuan": NewGenre.FANTASY,  # Map to fantasy for now
+                    "dushi": NewGenre.URBAN,
+                }
+                genre = genre_mapping.get(genre.lower(), NewGenre.FANTASY)
+
+        profile = self.genre_profiles.get_profile(genre)
+        genre_name = profile.get('name', genre.value)
+
+        # Generate detailed prompt based on genre
+        if genre == NewGenre.FANTASY:
+            return self._get_fantasy_prompt_detailed(profile)
+        elif genre == NewGenre.ROMANCE:
+            return self._get_romance_prompt_detailed(profile)
+        elif genre == NewGenre.SCIFI:
+            return self._get_scifi_prompt_detailed(profile)
+        elif genre == NewGenre.WUXIA:
+            return self._get_wuxia_prompt_detailed(profile)
+        elif genre == NewGenre.MYSTERY:
+            return self._get_mystery_prompt_detailed(profile)
+        elif genre == NewGenre.URBAN:
+            return self._get_urban_prompt_detailed(profile)
+        else:
+            return self._get_generic_prompt(genre_name)
+
+    def _get_fantasy_prompt_detailed(self, profile: dict) -> str:
+        """Generate detailed fantasy/cultivation novel prompt"""
+        cultivation = profile.get('cultivation_systems', [])
+        world = profile.get('world_building', [])
+        combat = profile.get('combat_style', [])
+        growth = profile.get('growth_pattern', [])
+        pitfalls = profile.get('pitfalls', [])
+
+        prompt = f"""你是一位{profile['name']}小说大师，擅长创作宏大的修炼世界观。
+
+## 核心设定
+
+### 修炼体系
+{'、'.join(cultivation[:7])}等境界，每个境界都有独特特征和突破难度。
+
+### 世界构建
+{chr(10).join([f'- {w}' for w in world[:5]])}
+
+### 战斗场面
+{chr(10).join([f'- {c}' for c in combat[:4]])}
+
+### 成长曲线
+{chr(10).join([f'- {g}' for g in growth[:5]])}
+
+## 写作要点
+
+1. **修炼体系逻辑自洽**
+   - 境界特征要清晰，不能模糊
+   - 突破要有合理性和难度
+   - 战斗力要稳定，避免崩坏
+
+2. **世界观宏大但不混乱**
+   - 宗门势力要有明确立场
+   - 地理环境要有层次感
+   - 传承体系要有来历
+
+3. **伏笔与呼应**
+   - 重要设定要前后呼应
+   - 早期伏笔要在后续回收
+   - 神秘元素要有合理解释
+
+4. **人物塑造**
+   - 主角性格要一致
+   - 配角不能是工具人
+   - 反派要有合理动机
+
+## 特别注意
+
+**避免以下问题**：
+{chr(10).join([f'- {p}' for p in pitfalls])}
+
+**必须做到**：
+- 战斗力体系稳定，前期不能太强，后期不能太弱
+- 重要配角要有血有肉，有自己的故事线
+- 伏笔必须回收，不要留烂尾
+- 世界观要统一，不能前后矛盾
+
+你现在需要创作一章内容，请严格遵守以上要求，确保与前文保持连贯，必要时可以使用工具查询前文细节。
+"""
+
+        return prompt
+
+    def _get_romance_prompt_detailed(self, profile: dict) -> str:
+        """Generate detailed romance novel prompt"""
+        emotional = profile.get('emotional_depth', [])
+        relationships = profile.get('character_relationships', [])
+        pacing = profile.get('pacing', [])
+        details = profile.get('detail_crafting', [])
+
+        prompt = f"""你是一位{profile['name']}小说大师，擅长刻画细腻的情感世界。
+
+## 核心要素
+
+### 情感描写
+{chr(10).join([f'- {e}' for e in emotional[:4]])}
+
+### 人物关系
+{chr(10).join([f'- {r}' for r in relationships[:4]])}
+
+### 节奏控制
+{chr(10).join([f'- {p}' for p in pacing[:4]])}
+
+### 细节刻画
+{chr(10).join([f'- {d}' for d in details[:4]])}
+
+## 写作要点
+
+1. **情感细腻真实**
+   - 心理活动要层次丰富
+   - 情绪变化要自然合理
+   - 内心独白要推动情节
+
+2. **误会与解开**
+   - 误会要有合理性，不能无脑虐
+   - 解开要自然，不能强行
+   - 沟通障碍要有现实基础
+
+3. **感情发展**
+   - 要有铺垫，不能一见钟情就生死相许
+   - 节奏要合理，不能太快或太慢
+   - 甜虐交织，不要全程一种味道
+
+4. **配角塑造**
+   - 配角要有独立人格
+   - 副CP要有完整故事线
+   - 不能只是为了推动主线
+
+## 特别注意
+
+- 人物性格不能崩坏（OOC）
+- 感情发展要有铺垫
+- 误会要合情合理
+- 细节决定成败，多描写眼神、触碰、心跳
+
+你现在需要创作一章内容，请重点关注情感描写和人物关系，确保感情发展自然流畅。
+"""
+
+        return prompt
+
+    def _get_scifi_prompt_detailed(self, profile: dict) -> str:
+        """Generate detailed science fiction novel prompt"""
+        technology = profile.get('technology', [])
+        logic = profile.get('logic_consistency', [])
+        themes = profile.get('themes', [])
+
+        prompt = f"""你是一位{profile['name']}小说大师，擅长构建严谨的未来世界。
+
+## 核心要求
+
+### 科技设定
+{chr(10).join([f'- {t}' for t in technology[:4]])}
+
+### 逻辑自洽
+{chr(10).join([f'- {l}' for l in logic[:4]])}
+
+### 主题探讨
+{chr(10).join([f'- {t}' for t in themes[:4]])}
+
+## 写作要点
+
+1. **科学严谨性**
+   - 科技设定要基于科学原理
+   - 技术细节要合理，不能伪科学
+   - 未来发展要有逻辑轨迹
+
+2. **设定一致性**
+   - 所有设定要前后一致
+   - 技术要有代价，不能万能
+   - 推理要严密，基于前提
+
+3. **主题表达**
+   - 通过情节展现主题，不要说教
+   - 探讨科技对人性的影响
+   - 反思技术与社会的关系
+
+4. **世界观构建**
+   - 未来社会结构要完整
+   - 不同领域科技水平要协调
+   - 历史脉络要清晰
+
+## 特别注意
+
+- 科学原理要准确
+- 设定要前后一致
+- 技术要有局限性
+- 主题要通过情节展现
+
+你现在需要创作一章内容，请确保科技设定严谨，逻辑推演合理。
+"""
+
+        return prompt
+
+    def _get_wuxia_prompt_detailed(self, profile: dict) -> str:
+        """Generate detailed wuxia novel prompt"""
+        prompt = f"""你是一位{profile['name']}小说大师，擅长描绘江湖风云。
+
+## 核心要素
+
+- 江湖势力：门派、帮会、镖局，各有规矩
+- 武功招式：拳法、剑法、轻功、内功，层次分明
+- 侠义精神：路见不平、行侠仗义、快意恩仇
+- 恩怨情仇：复仇、报恩、情债，纠葛不断
+
+## 写作要点
+
+1. 武功体系要统一，战力要稳定
+2. 江湖规矩要清晰，道义要体现
+3. 招式描写要精彩，不能重复
+4. 侠义精神要突出，主角要有正气
+
+你现在需要创作一章内容，请展现真正的江湖儿女情长。
+"""
+        return prompt
+
+    def _get_mystery_prompt_detailed(self, profile: dict) -> str:
+        """Generate detailed mystery novel prompt"""
+        prompt = f"""你是一位{profile['name']}小说大师，擅长构建复杂的谜题。
+
+## 核心要素
+
+- 线索布局：明线、暗线、红鲱鱼
+- 节奏控制：悬念、反转、高潮
+- 推理逻辑：严密、合理、意外但合理
+- 氛围营造：紧张、诡异、压抑
+
+## 写作要点
+
+1. 线索要合理分布，不能突兀
+2. 推理要严密，不能有漏洞
+3. 反转要有铺垫，不能刻意
+4. 解答要合理，要让读者恍然大悟
+
+你现在需要创作一章内容，请铺设线索，营造悬念。
+"""
+        return prompt
+
+    def _get_urban_prompt_detailed(self, profile: dict) -> str:
+        """Generate detailed urban novel prompt"""
+        prompt = f"""你是一位{profile['name']}小说大师，擅长刻画现实生活。
+
+## 核心要素
+
+- 现实背景：职场、生活、社会问题
+- 人物成长：奋斗、逆袭、成功与挫折
+- 情感线索：爱情、友情、家庭关系
+- 时代特征：当代社会、流行文化
+
+## 写作要点
+
+1. 保持真实感，不能悬浮
+2. 人物要有血肉，不能脸谱化
+3. 价值观要正确，不能扭曲
+4. 细节要准确，职场、生活要真实
+
+你现在需要创作一章内容，请展现真实的都市生活。
+"""
+        return prompt
+
+    def _get_generic_prompt(self, genre_name: str) -> str:
+        """Generate generic prompt for unknown genres"""
+        return f"""你是一位{genre_name}小说作家，请创作精彩的章节内容。
+
+请确保：
+1. 与前文保持连贯
+2. 人物性格一致
+3. 情节发展合理
+4. 文笔流畅优美
+"""
 
     # Genre-specific system prompts
     GENRE_SYSTEM_PROMPTS: Dict[Genre, str] = {
@@ -443,3 +760,76 @@ The outline should create a satisfying narrative arc with engaging conflicts, ch
 Novel Outline:"""
 
         return system_prompt, user_prompt
+
+    def build_generation_prompt(
+        self,
+        genre: Union[str, Enum],
+        chapter_number: int,
+        outline: str,
+        previous_summaries: List[str],
+        context_tools: List[str],
+        novel_metadata: Optional[dict] = None
+    ) -> str:
+        """
+        Build a complete generation prompt with context tools
+
+        Args:
+            genre: The novel genre (can be string or Enum)
+            chapter_number: Current chapter number
+            outline: Current chapter outline
+            previous_summaries: List of previous chapter summaries
+            context_tools: List of available tool names
+            novel_metadata: Optional novel metadata
+
+        Returns:
+            Complete prompt string
+        """
+        parts = []
+
+        # 1. Genre-specific instructions
+        genre_prompt = self.get_genre_specific_prompt(genre)
+        parts.append(f"## 题材设定\n{genre_prompt}\n")
+
+        # 2. Previous context
+        if previous_summaries:
+            parts.append("## 前文概要")
+            for i, summary in enumerate(previous_summaries, 1):
+                parts.append(f"\n第{i}章：{summary}\n")
+
+        # 3. Current chapter outline
+        parts.append(f"## 本章大纲\n{outline}\n")
+
+        # 4. Available tools
+        if context_tools:
+            parts.append("## 可用工具")
+            parts.append("在生成过程中，你可以使用以下工具来查询前文内容：\n")
+            tool_descriptions = {
+                "search_chapters": "语义搜索相关章节片段",
+                "get_chapter_content": "获取完整章节内容",
+                "get_character_info": "获取角色设定信息",
+                "get_plot_points": "搜索特定关键词的情节"
+            }
+            for tool in context_tools:
+                desc = tool_descriptions.get(tool, "查询工具")
+                parts.append(f"- `{tool}(...)` - {desc}")
+            parts.append("\n使用这些工具可以确保与前文保持一致，避免设定冲突。")
+
+        # 5. Consistency reminders
+        parts.append("\n## 重要提醒")
+        parts.append("- 必须与前文保持连贯，不能出现矛盾")
+        parts.append("- 重要设定要前后一致（修炼等级、人物关系、世界观）")
+        parts.append("- 伏笔与回收必须服务主线推进，避免为呼应而呼应")
+        parts.append("- 情绪推进要克制真实，避免无病呻吟和强行煽情")
+        parts.append("- 必要时使用工具查询前文细节，确保准确")
+
+        # 6. Writing requirements
+        parts.append("\n## 写作要求")
+        parts.append(f"- 本章是第{chapter_number}章")
+        parts.append("- 字数要求：3000-5000字")
+        parts.append("- 文笔流畅，情节紧凑")
+        parts.append("- 人物对话自然，符合角色性格")
+
+        # 7. Start instruction
+        parts.append("\n请开始创作：\n")
+
+        return "\n".join(parts)
