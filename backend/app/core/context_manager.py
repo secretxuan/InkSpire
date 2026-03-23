@@ -13,7 +13,7 @@ Key insight: We don't need to include ALL previous chapters in context - just:
 This allows generating novels of 1M+ words while staying within LLM context limits.
 """
 
-from typing import Optional
+from typing import Optional, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -23,7 +23,15 @@ import redis.asyncio as redis
 from app.models.novel import Novel
 from app.models.outline import Outline
 from app.models.chapter import Chapter
+from app.models.character import Character, CharacterRelationship
+from app.models.chapter_dependency import ChapterDependency
 from app.services.llm.base import BaseLLM, GenerationConfig
+
+# Import query tools
+from app.services.character_tracker import CharacterTracker
+from app.services.foreshadowing_query import ForeshadowingQuery
+from app.services.world_setting_query import WorldSettingQuery
+from app.services.timeline_viewer import TimelineViewer
 
 
 class GenerationContext:
@@ -37,6 +45,7 @@ class GenerationContext:
         current_chapter_number: int,
         total_chapters: int,
         genre: str,
+        tool_context: Optional[Dict[str, Any]] = None,  # NEW: Tool context
     ):
         self.outline = outline
         self.previous_summaries = previous_summaries
@@ -44,6 +53,7 @@ class GenerationContext:
         self.current_chapter_number = current_chapter_number
         self.total_chapters = total_chapters
         self.genre = genre
+        self.tool_context = tool_context or {}  # NEW: Tool context
 
     def to_prompt_context(self) -> str:
         """Convert context to a formatted prompt string"""
@@ -64,6 +74,81 @@ class GenerationContext:
         # Add previous chapter in full (for continuity)
         if self.previous_chapter:
             parts.append(f"=== PREVIOUS CHAPTER (FULL) ===\n{self.previous_chapter}\n")
+
+        # NEW: Add tool context if available
+        if self.tool_context:
+            parts.append("\n=== QUERY TOOLS CONTEXT ===\n")
+            parts.append(self._format_tool_context())
+
+        return "\n".join(parts)
+
+    def _format_tool_context(self) -> str:
+        """Format tool context for prompt"""
+        parts = []
+
+        # Character tracking
+        if "character_tracking" in self.tool_context:
+            char_info = self.tool_context["character_tracking"]
+            if char_info.get("main_characters"):
+                parts.append("\n【主要角色踪迹】")
+                for char_name, char_data in char_info["main_characters"].items():
+                    parts.append(f"- {char_name}: 出现{char_data.get('appearances', 0)}次")
+                    if char_data.get("power_level"):
+                        parts.append(f"  当前等级: {char_data['power_level']}")
+
+        # Foreshadowing
+        if "foreshadowing" in self.tool_context:
+            foreshadow_info = self.tool_context["foreshadowing"]
+            if foreshadow_info.get("pending"):
+                parts.append(f"\n【未支付伏笔】(共{len(foreshadow_info['pending'])}个)")
+                for foreshadow in foreshadow_info["pending"][:3]:  # 只显示前3个
+                    parts.append(f"- {foreshadow.get('description', '未知')}")
+                    parts.append(f"  紧急度: {foreshadow.get('urgency', 'unknown')}")
+
+        # World settings
+        if "world_settings" in self.tool_context:
+            world_info = self.tool_context["world_settings"]
+            if world_info:
+                parts.append("\n【世界观设定】")
+                for setting_type, settings in world_info.items():
+                    if isinstance(settings, dict):
+                        setting_name = settings.get("name") or settings.get("title") or settings.get("system")
+                        if setting_name:
+                            parts.append(f"- {setting_type}: {setting_name}")
+                        elif settings:
+                            parts.append(f"- {setting_type}: 已定义{len(settings)}项规则")
+
+        # Character relationships
+        if "character_relationships" in self.tool_context:
+            rel_info = self.tool_context["character_relationships"]
+            if rel_info.get("key_relationships"):
+                parts.append("\n【角色关系】")
+                for rel in rel_info["key_relationships"][:5]:
+                    parts.append(
+                        f"- {rel.get('source', '角色A')} -{rel.get('relationship_type', '关联')}-> {rel.get('target', '角色B')} "
+                        f"(强度{rel.get('intensity', 5)})"
+                    )
+
+        # Chapter dependencies
+        if "chapter_dependencies" in self.tool_context:
+            dep_info = self.tool_context["chapter_dependencies"]
+            due = dep_info.get("due", [])
+            if due:
+                parts.append("\n【章节依赖（当前应处理）】")
+                for dep in due[:5]:
+                    parts.append(
+                        f"- 第{dep.get('from_chapter')}章 -> 第{dep.get('to_chapter')}章: "
+                        f"{dep.get('description', '未命名依赖')}"
+                    )
+
+        # Timeline events
+        if "timeline" in self.tool_context:
+            timeline_info = self.tool_context["timeline"]
+            if timeline_info.get("recent_events"):
+                parts.append(f"\n【近期剧情事件】")
+                for event in timeline_info["recent_events"][-3:]:  # 最近3个事件
+                    parts.append(f"- 第{event.get('chapter', '?')}章: {event.get('description', '未知')}")
+                    parts.append(f"  类型: {event.get('event_type', 'unknown')}")
 
         return "\n".join(parts)
 
@@ -164,6 +249,24 @@ class ContextManager:
             if chapter.chapter_number == chapter_number - 1:
                 previous_chapter_content = chapter.content
 
+        # === NEW: Query tools integration ===
+        # Initialize query tools
+        character_tracker = CharacterTracker(self.db)
+        foreshadowing_query = ForeshadowingQuery(self.db)
+        world_setting_query = WorldSettingQuery(self.db)
+        timeline_viewer = TimelineViewer(self.db)
+
+        # Collect tool-enhanced context
+        tool_context = await self._collect_tool_context(
+            novel_id=novel_id,
+            chapter_number=chapter_number,
+            genre=genre,
+            character_tracker=character_tracker,
+            foreshadowing_query=foreshadowing_query,
+            world_setting_query=world_setting_query,
+            timeline_viewer=timeline_viewer
+        )
+
         return GenerationContext(
             outline=outline_content,
             previous_summaries=previous_summaries,
@@ -171,6 +274,7 @@ class ContextManager:
             current_chapter_number=chapter_number,
             total_chapters=novel.outline.total_chapters,
             genre=genre,
+            tool_context=tool_context,  # NEW: Add tool context
         )
 
     async def generate_summary(
@@ -348,3 +452,225 @@ Summary:"""
             "summary_length": summary_length,
             "content_length": content_length,
         }
+
+    async def _collect_tool_context(
+        self,
+        novel_id: int,
+        chapter_number: int,
+        genre: str,
+        character_tracker: CharacterTracker,
+        foreshadowing_query: ForeshadowingQuery,
+        world_setting_query: WorldSettingQuery,
+        timeline_viewer: TimelineViewer
+    ) -> Dict[str, Any]:
+        """
+        Collect enhanced context from query tools
+
+        Args:
+            novel_id: The novel ID
+            chapter_number: Current chapter number
+            genre: Novel genre
+            character_tracker: Character tracker instance
+            foreshadowing_query: Foreshadowing query instance
+            world_setting_query: World setting query instance
+            timeline_viewer: Timeline viewer instance
+
+        Returns:
+            Dictionary containing tool-collected context
+        """
+        tool_context = {}
+
+        try:
+            # 1. Character tracking - Get main characters info
+            # Only run if we have previous chapters
+            if chapter_number > 1:
+                start_chapter = max(1, chapter_number - 10)  # Last 10 chapters
+                try:
+                    # Try to get character appearances for common character names
+                    # This is a simplified approach - in production would extract names from outline
+                    appearances = await character_tracker.track_character_appearances(
+                        novel_id=novel_id,
+                        character_name="",  # Empty = track all
+                        start_chapter=start_chapter,
+                        end_chapter=chapter_number - 1
+                    )
+
+                    # Aggregate character info
+                    char_info = {}
+                    for appearance in appearances[:5]:  # Top 5 characters
+                        char_name = appearance.character_name or "Unknown"
+                        char_info[char_name] = {
+                            "appearances": len(appearance.scenes) if appearance.scenes else 0,
+                            "power_level": appearance.power_level,
+                            "emotions": list(set(appearance.emotions)) if appearance.emotions else []
+                        }
+
+                    if char_info:
+                        tool_context["character_tracking"] = {
+                            "main_characters": char_info
+                        }
+                except Exception as e:
+                    # Don't break generation if tool fails
+                    import logging
+                    logging.getLogger(__name__).warning(f"Character tracking failed: {e}")
+
+            # 2. Foreshadowing - Get pending foreshadowings
+            try:
+                foreshadowing_ctx = await foreshadowing_query.get_foreshadowing_context(
+                    novel_id=novel_id,
+                    current_chapter=chapter_number,
+                    min_urgency="medium"
+                )
+
+                pending = foreshadowing_ctx.pending
+                if pending:
+                    tool_context["foreshadowing"] = {
+                        "pending": [
+                            {
+                                "description": fs.get("description") or "未命名伏笔",
+                                "urgency": fs.get("urgency", "medium"),
+                                "planted_chapter": fs.get("planted_chapter")
+                            }
+                            for fs in pending[:5]  # Top 5
+                        ],
+                        "total_count": len(pending)
+                    }
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"Foreshadowing query failed: {e}")
+
+            # 2.5 Character relationships - current relationship graph
+            try:
+                rel_result = await self.db.execute(
+                    select(CharacterRelationship)
+                    .where(CharacterRelationship.novel_id == novel_id)
+                    .order_by(CharacterRelationship.updated_at.desc())
+                    .limit(20)
+                )
+                rel_rows = rel_result.scalars().all()
+                if rel_rows:
+                    char_ids = {
+                        rel.character_id for rel in rel_rows
+                    } | {
+                        rel.related_character_id for rel in rel_rows
+                    }
+                    char_result = await self.db.execute(
+                        select(Character).where(Character.id.in_(char_ids))
+                    )
+                    char_map = {c.id: c.name for c in char_result.scalars().all()}
+
+                    tool_context["character_relationships"] = {
+                        "key_relationships": [
+                            {
+                                "source": char_map.get(rel.character_id, f"#{rel.character_id}"),
+                                "target": char_map.get(rel.related_character_id, f"#{rel.related_character_id}"),
+                                "relationship_type": rel.relationship_type,
+                                "intensity": rel.intensity,
+                                "status": rel.status,
+                            }
+                            for rel in rel_rows[:8]
+                        ]
+                    }
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"Character relationship query failed: {e}")
+
+            # 3. World settings - Get relevant settings
+            try:
+                # Query cultivation system (if fantasy/wuxia)
+                if genre in ["fantasy", "wuxia", "xianxia"]:
+                    cultivation_rules = await world_setting_query.query_world_rules(
+                        novel_id=novel_id,
+                        rule_type="cultivation"
+                    )
+                    if cultivation_rules:
+                        if "world_settings" not in tool_context:
+                            tool_context["world_settings"] = {}
+                        tool_context["world_settings"]["cultivation"] = cultivation_rules
+
+                # Query organizations (sects, clans, etc.)
+                org_rules = await world_setting_query.query_world_rules(
+                    novel_id=novel_id,
+                    rule_type="organization"
+                )
+                if org_rules:
+                    if "world_settings" not in tool_context:
+                        tool_context["world_settings"] = {}
+                    tool_context["world_settings"]["organization"] = org_rules
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"World setting query failed: {e}")
+
+            # 3.5 Chapter dependencies - unresolved dependencies due soon
+            try:
+                dep_result = await self.db.execute(
+                    select(ChapterDependency)
+                    .where(ChapterDependency.novel_id == novel_id)
+                    .where(ChapterDependency.is_resolved.is_(False))
+                    .where(ChapterDependency.from_chapter < chapter_number)
+                    .order_by(ChapterDependency.to_chapter.asc())
+                    .limit(20)
+                )
+                dep_rows = dep_result.scalars().all()
+                if dep_rows:
+                    due = [d for d in dep_rows if d.to_chapter <= chapter_number]
+                    upcoming = [d for d in dep_rows if d.to_chapter > chapter_number]
+                    tool_context["chapter_dependencies"] = {
+                        "due": [
+                            {
+                                "from_chapter": d.from_chapter,
+                                "to_chapter": d.to_chapter,
+                                "description": d.description,
+                                "dependency_type": d.dependency_type.value if hasattr(d.dependency_type, "value") else str(d.dependency_type),
+                            }
+                            for d in due[:8]
+                        ],
+                        "upcoming": [
+                            {
+                                "from_chapter": d.from_chapter,
+                                "to_chapter": d.to_chapter,
+                                "description": d.description,
+                                "dependency_type": d.dependency_type.value if hasattr(d.dependency_type, "value") else str(d.dependency_type),
+                            }
+                            for d in upcoming[:8]
+                        ],
+                    }
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"Chapter dependency query failed: {e}")
+
+            # 4. Timeline - Get recent events
+            try:
+                start_chapter = max(1, chapter_number - 5)
+                timeline = await timeline_viewer.get_timeline_view(
+                    novel_id=novel_id,
+                    start_chapter=start_chapter,
+                    end_chapter=chapter_number - 1
+                )
+
+                # Extract recent events
+                recent_events = [
+                    {
+                        "chapter": event.chapter,
+                        "description": event.description,
+                        "event_type": event.event_type,
+                        "significance": event.significance
+                    }
+                    for event in timeline.events[-5:]  # Last 5 events
+                ]
+
+                if recent_events:
+                    tool_context["timeline"] = {
+                        "recent_events": recent_events,
+                        "total_events": len(timeline.events)
+                    }
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"Timeline query failed: {e}")
+
+        except Exception as e:
+            # Don't break generation if tools fail
+            import logging
+            logging.getLogger(__name__).error(f"Tool context collection failed: {e}")
+
+        return tool_context

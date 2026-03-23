@@ -28,7 +28,10 @@ class Settings:
     DEFAULT_LLM_MODEL: str = os.getenv("DEFAULT_LLM_MODEL", "qwen/qwen3.5-122b-a10b")
 
     # CORS
-    CORS_ORIGINS: list[str] = os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+    CORS_ORIGINS: list[str] = os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:3000,http://localhost:3001,http://localhost:3002",
+    ).split(",")
 
     # Application
     APP_NAME: str = "InkSpire API"

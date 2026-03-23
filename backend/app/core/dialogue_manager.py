@@ -276,6 +276,28 @@ class DialogueManager:
         novel.user_responses = json.dumps(responses)
         await self.db.commit()
 
+        # Check if user wants to stop questioning
+        # Keywords that indicate user wants LLM to proceed without more questions
+        stop_keywords = [
+            "全部交给你", "全部由你", "别再问我", "别问了", "你决定",
+            "你来决定", "你直接", "全部给你", "全部给你决定",
+            "don't ask", "up to you", "your decision", "you decide",
+            "stop asking", "no more questions", "交给你", "你来",
+            "全部交给", "不要再问", "别再问了"
+        ]
+
+        answer_lower = answer.lower()
+        for keyword in stop_keywords:
+            if keyword.lower() in answer_lower:
+                logger.info(f"User indicated they want to stop questioning: {answer}")
+                return None
+
+        # Check if we have enough questions (limit to 10 to prevent infinite questioning)
+        num_responses = len(responses)
+        if num_responses >= 10:
+            logger.info(f"Reached maximum question limit ({num_responses}), ending dialogue")
+            return None
+
         # Use default provider if not specified
         if llm_provider is None:
             llm_provider = os.getenv("DEFAULT_LLM_PROVIDER", "nvidia")
