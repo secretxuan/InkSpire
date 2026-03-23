@@ -40,6 +40,7 @@ export interface Novel {
   title: string | null
   genre: Genre | null
   original_idea: string
+  user_responses?: string | null
   status: NovelStatus
   created_at: string
   updated_at: string
@@ -76,6 +77,207 @@ export interface Chapter {
   version: number
   created_at: string
   updated_at: string
+}
+
+export type WorldSettingType =
+  | 'cultivation'
+  | 'organization'
+  | 'geography'
+  | 'magic_system'
+  | 'technology'
+  | 'culture'
+  | 'history'
+  | 'economy'
+  | 'religion'
+  | 'politics'
+  | 'other'
+
+export interface CharacterAppearance {
+  chapter_number: number
+  chapter_title: string | null
+  snippet: string
+  status: ChapterStatus | string
+}
+
+export interface CharacterAppearancesResponse {
+  character_name: string
+  total_appearances: number
+  appearances: CharacterAppearance[]
+}
+
+export interface UnpaidForeshadowing {
+  id: number
+  planted_chapter: number
+  description: string
+  expected_payoff_chapter: number
+  importance: number
+  status: string
+  is_critical: boolean
+  source?: string
+  decision_status?: string
+  decision_created_at?: string | null
+  decision_updated_at?: string | null
+}
+
+export interface UnpaidForeshadowingsResponse {
+  total: number
+  items: UnpaidForeshadowing[]
+}
+
+export interface WorldSettingItem {
+  id: number
+  name: string
+  type: WorldSettingType | string
+  description: string | null
+  details: Record<string, unknown> | null
+  first_mentioned_chapter: number | null
+  source?: string
+  decision_status?: string
+  decision_created_at?: string | null
+  decision_updated_at?: string | null
+}
+
+export interface WorldSettingsResponse {
+  total: number
+  items: WorldSettingItem[]
+}
+
+export interface CharacterListItem {
+  id: number
+  name: string
+  role: string
+  first_appearance_chapter: number | null
+  character_arc_status?: string | null
+  source?: string
+  decision_status?: string
+  decision_created_at?: string | null
+  decision_updated_at?: string | null
+}
+
+export interface CharacterListResponse {
+  total: number
+  items: CharacterListItem[]
+}
+
+export interface CharacterRelationshipListItem {
+  id: number
+  character_id: number
+  character_name: string | null
+  related_character_id: number
+  related_character_name: string | null
+  relationship_type: string
+  intensity: number
+  status: string
+  start_chapter: number | null
+  end_chapter: number | null
+}
+
+export interface CharacterRelationshipListResponse {
+  total: number
+  items: CharacterRelationshipListItem[]
+}
+
+export interface ChapterDependencyListItem {
+  id: number
+  from_chapter: number
+  to_chapter: number
+  dependency_type: string
+  description: string
+  strength: number
+  is_resolved: boolean
+  resolved_at_chapter: number | null
+  source?: string
+  decision_status?: string
+  decision_created_at?: string | null
+  decision_updated_at?: string | null
+}
+
+export interface ChapterDependencyListResponse {
+  total: number
+  items: ChapterDependencyListItem[]
+}
+
+export interface TimelineItem {
+  id: number
+  event_name: string
+  event_type: string | null
+  description: string | null
+  story_time: string | null
+  chronological_order: number | null
+  chapter_number: number | null
+  impact_level: number
+}
+
+export interface TimelineResponse {
+  total: number
+  items: TimelineItem[]
+}
+
+export interface StoryManagerDecisionCharacter {
+  id: number
+  name: string
+  role: string
+  source?: string
+  decision_status?: string
+  decision_created_at?: string | null
+  decision_updated_at?: string | null
+}
+
+export interface StoryManagerDecisionWorldSetting {
+  id: number
+  name: string
+  type: string
+  description: string | null
+  source?: string
+  decision_status?: string
+  decision_created_at?: string | null
+  decision_updated_at?: string | null
+}
+
+export interface StoryManagerDecisionForeshadowing {
+  id: number
+  description: string
+  expected_payoff_chapter: number | null
+  importance: number
+  source?: string
+  decision_status?: string
+  decision_created_at?: string | null
+  decision_updated_at?: string | null
+}
+
+export interface StoryManagerDecisionDependency {
+  id: number
+  to_chapter: number
+  dependency_type: string
+  description: string
+  source?: string
+  decision_status?: string
+  decision_created_at?: string | null
+  decision_updated_at?: string | null
+}
+
+export interface StoryManagerDecisionResponse {
+  chapter_number: number
+  characters: StoryManagerDecisionCharacter[]
+  world_settings: StoryManagerDecisionWorldSetting[]
+  foreshadowings: StoryManagerDecisionForeshadowing[]
+  dependencies: StoryManagerDecisionDependency[]
+}
+
+export interface StoryManagerDecisionLogItem {
+  entity_type: 'character' | 'world_setting' | 'foreshadowing' | 'dependency'
+  entity_id: number
+  title: string
+  chapter_number: number | null
+  source: string
+  decision_status: string
+  decision_created_at?: string | null
+  decision_updated_at?: string | null
+}
+
+export interface StoryManagerDecisionLogResponse {
+  total: number
+  items: StoryManagerDecisionLogItem[]
 }
 
 // Generation types
