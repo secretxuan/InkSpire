@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { api } from '@/lib/api'
+import { useLanguageStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ArrowLeft, Save, Loader2 } from 'lucide-react'
@@ -15,6 +16,8 @@ export default function EditChapterPage({
   params: { id: string; number: string }
 }) {
   const router = useRouter()
+  const { language } = useLanguageStore()
+  const isZh = language === 'zh'
   const [chapter, setChapter] = useState<Chapter | null>(null)
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
@@ -28,6 +31,7 @@ export default function EditChapterPage({
 
   useEffect(() => {
     loadChapter()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [novelId, chapterNumber])
 
   const loadChapter = async () => {
@@ -37,7 +41,7 @@ export default function EditChapterPage({
       setTitle(data.title || '')
       setContent(data.content || '')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load chapter')
+      setError(err instanceof Error ? err.message : (isZh ? '加载章节失败' : 'Failed to load chapter'))
     } finally {
       setLoading(false)
     }
@@ -52,10 +56,10 @@ export default function EditChapterPage({
 
     try {
       await api.updateChapter(novelId, chapterNumber, title, content)
-      setSuccessMessage('Chapter saved successfully!')
+      setSuccessMessage(isZh ? '章节保存成功！' : 'Chapter saved successfully!')
       setTimeout(() => setSuccessMessage(null), 3000)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save chapter')
+      setError(err instanceof Error ? err.message : (isZh ? '保存章节失败' : 'Failed to save chapter'))
     } finally {
       setSaving(false)
     }
@@ -66,7 +70,7 @@ export default function EditChapterPage({
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-          <p className="mt-4 text-muted-foreground">Loading chapter...</p>
+          <p className="mt-4 text-muted-foreground">{isZh ? '加载章节中...' : 'Loading chapter...'}</p>
         </div>
       </div>
     )
@@ -82,7 +86,7 @@ export default function EditChapterPage({
               className="flex items-center text-sm text-muted-foreground hover:text-foreground"
             >
               <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to Novel
+              {isZh ? '返回小说' : 'Back to Novel'}
             </Link>
           </div>
         </header>
@@ -91,7 +95,7 @@ export default function EditChapterPage({
             <CardContent className="text-center py-12">
               <p className="text-destructive mb-4">{error}</p>
               <Link href={`/novels/${novelId}`}>
-                <Button>Back to Novel</Button>
+                <Button>{isZh ? '返回小说' : 'Back to Novel'}</Button>
               </Link>
             </CardContent>
           </Card>
@@ -110,11 +114,11 @@ export default function EditChapterPage({
             className="flex items-center text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Chapter
+              {isZh ? '返回章节' : 'Back to Chapter'}
           </Link>
           <div className="flex items-center gap-4">
             <span className="text-sm text-muted-foreground">
-              Editing Chapter {chapterNumber}
+                {isZh ? `编辑第 ${chapterNumber} 章` : `Editing Chapter ${chapterNumber}`}
             </span>
             <Button
               size="sm"
@@ -124,12 +128,12 @@ export default function EditChapterPage({
               {saving ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Saving...
+                  {isZh ? '保存中...' : 'Saving...'}
                 </>
               ) : (
                 <>
                   <Save className="h-4 w-4 mr-2" />
-                  Save
+                  {isZh ? '保存' : 'Save'}
                 </>
               )}
             </Button>
@@ -155,13 +159,13 @@ export default function EditChapterPage({
           {/* Edit form */}
           <Card>
             <CardHeader>
-              <CardTitle>Edit Chapter</CardTitle>
+              <CardTitle>{isZh ? '编辑章节' : 'Edit Chapter'}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {/* Title */}
               <div>
                 <label htmlFor="title" className="block text-sm font-medium mb-2">
-                  Chapter Title
+                  {isZh ? '章节标题' : 'Chapter Title'}
                 </label>
                 <input
                   id="title"
@@ -169,14 +173,14 @@ export default function EditChapterPage({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-                  placeholder="Chapter title"
+                  placeholder={isZh ? '章节标题' : 'Chapter title'}
                 />
               </div>
 
               {/* Content */}
               <div>
                 <label htmlFor="content" className="block text-sm font-medium mb-2">
-                  Chapter Content
+                  {isZh ? '章节内容' : 'Chapter Content'}
                 </label>
                 <textarea
                   id="content"
@@ -184,10 +188,10 @@ export default function EditChapterPage({
                   onChange={(e) => setContent(e.target.value)}
                   rows={20}
                   className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-primary font-mono text-sm"
-                  placeholder="Write your chapter content here..."
+                  placeholder={isZh ? '在这里撰写章节内容...' : 'Write your chapter content here...'}
                 />
                 <div className="mt-2 text-sm text-muted-foreground">
-                  {content.split(/\s+/).filter(Boolean).length} words
+                  {content.split(/\s+/).filter(Boolean).length} {isZh ? '字' : 'words'}
                 </div>
               </div>
 
@@ -196,18 +200,18 @@ export default function EditChapterPage({
                 <div className="text-sm text-muted-foreground border-t pt-4">
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <span className="font-medium">Status:</span>{' '}
+                      <span className="font-medium">{isZh ? '状态：' : 'Status:'}</span>{' '}
                       <span className="capitalize">{chapter.status}</span>
                     </div>
                     <div>
-                      <span className="font-medium">Version:</span> {chapter.version}
+                      <span className="font-medium">{isZh ? '版本：' : 'Version:'}</span> {chapter.version}
                     </div>
                     <div>
-                      <span className="font-medium">Created:</span>{' '}
+                      <span className="font-medium">{isZh ? '创建于：' : 'Created:'}</span>{' '}
                       {new Date(chapter.created_at).toLocaleDateString()}
                     </div>
                     <div>
-                      <span className="font-medium">Updated:</span>{' '}
+                      <span className="font-medium">{isZh ? '更新于：' : 'Updated:'}</span>{' '}
                       {new Date(chapter.updated_at).toLocaleDateString()}
                     </div>
                   </div>
@@ -219,13 +223,13 @@ export default function EditChapterPage({
           {/* Actions */}
           <div className="flex gap-4 mt-6">
             <Button onClick={handleSave} disabled={saving}>
-              {saving ? 'Saving...' : 'Save Changes'}
+              {saving ? (isZh ? '保存中...' : 'Saving...') : (isZh ? '保存修改' : 'Save Changes')}
             </Button>
             <Button
               variant="outline"
               onClick={() => router.push(`/novels/${novelId}/chapters/${chapterNumber}`)}
             >
-              Cancel
+              {isZh ? '取消' : 'Cancel'}
             </Button>
           </div>
         </div>

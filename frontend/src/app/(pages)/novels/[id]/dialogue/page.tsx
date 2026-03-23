@@ -1,15 +1,17 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { api } from '@/lib/api'
 import { useAuthStore, useLanguageStore } from '@/lib/store'
-import { t, Language } from '@/lib/i18n'
+import { t } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog } from '@/components/ui/dialog'
 import { ArrowLeft, MessageSquare, Send, Loader2, CheckCircle, RotateCcw } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
+import { Input } from '@/components/ui/input'
 
 interface Message {
   role: 'user' | 'assistant'
@@ -18,7 +20,7 @@ interface Message {
 
 export default function DialoguePage({ params }: { params: { id: string } }) {
   const router = useRouter()
-  const { user } = useAuthStore()
+  const { user, isInitialized } = useAuthStore()
   const { language } = useLanguageStore()
   const [messages, setMessages] = useState<Message[]>([])
   const [currentQuestion, setCurrentQuestion] = useState<string>('')
@@ -28,31 +30,75 @@ export default function DialoguePage({ params }: { params: { id: string } }) {
   const [completing, setCompleting] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [briefOutline, setBriefOutline] = useState<string | null>(null)
-  const [novel, setNovel] = useState<any>(null)
+  const [targetChapters, setTargetChapters] = useState(20)
+  const [infoDialogOpen, setInfoDialogOpen] = useState(false)
+  const [infoDialogTitle, setInfoDialogTitle] = useState('')
+  const [infoDialogMessage, setInfoDialogMessage] = useState('')
+
+  // Use ref to track initialization (synchronous update, prevents React 18 Strict Mode double-calls)
+  const hasInitializedRef = useRef(false)
 
   const novelId = parseInt(params.id)
 
+  const showInfoDialog = (title: string, message: string) => {
+    setInfoDialogTitle(title)
+    setInfoDialogMessage(message)
+    setInfoDialogOpen(true)
+  }
+
   useEffect(() => {
+    // Wait for auth state to be initialized
+    if (!isInitialized) {
+      return
+    }
+
+    // Only redirect to login if initialized and no user
     if (!user) {
       router.push('/auth/login')
       return
     }
+
+    // Prevent multiple initializations (React 18 Strict Mode double-render)
+    // Using ref because it updates synchronously
+    if (hasInitializedRef.current) {
+      return
+    }
+
     loadNovel()
-  }, [user, novelId])
+    hasInitializedRef.current = true
+
+    // Cleanup function to reset ref when component unmounts
+    return () => {
+      hasInitializedRef.current = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, isInitialized, novelId])
+
+  const getErrorMessage = (error: unknown) => {
+    if (error && typeof error === 'object') {
+      const err = error as { userMessage?: string; response?: { data?: { detail?: string } } }
+      return err.userMessage || err.response?.data?.detail || '未知错误'
+    }
+    return '未知错误'
+  }
 
   const loadNovel = async () => {
     setLoading(true)
     try {
       const data = await api.getNovel(novelId)
-      setNovel(data)
 
-      // Load initial questions from backend
-      const response = await api.startDialogue(novelId)
-      if (response.questions && response.questions.length > 0) {
-        // Add first question as assistant message
-        const firstQuestion = response.questions[0]
-        setCurrentQuestion(firstQuestion)
-        setMessages([{ role: 'assistant', content: firstQuestion }])
+      // Only start new dialogue if there are no user responses yet
+      // This prevents restarting dialogue when page reloads or re-renders
+      const hasUserResponses = data.user_responses && data.user_responses !== '{}'
+
+      if (!hasUserResponses && messages.length === 0 && !currentQuestion) {
+        const response = await api.startDialogue(novelId)
+        if (response.questions && response.questions.length > 0) {
+          // Add first question as assistant message
+          const firstQuestion = response.questions[0]
+          setCurrentQuestion(firstQuestion)
+          setMessages([{ role: 'assistant', content: firstQuestion }])
+        }
       }
     } catch (error) {
       console.error('Failed to load novel:', error)
@@ -91,11 +137,12 @@ export default function DialoguePage({ params }: { params: { id: string } }) {
         setCurrentQuestion(response.follow_up_question)
         setMessages(prev => [...prev, { role: 'assistant', content: response.follow_up_question! }])
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to send message:', error)
+      const errorMessage = getErrorMessage(error)
       setMessages(prev => [...prev, {
         role: 'assistant',
-        content: language === 'zh' ? '抱歉，出现了错误：' + (error.response?.data?.detail || '未知错误') : 'Sorry, an error occurred: ' + (error.response?.data?.detail || 'Unknown error')
+        content: language === 'zh' ? '抱歉，出现了错误：' + errorMessage : 'Sorry, an error occurred: ' + errorMessage
       }])
     } finally {
       setSending(false)
@@ -104,7 +151,10 @@ export default function DialoguePage({ params }: { params: { id: string } }) {
 
   const handleComplete = async () => {
     if (messages.length === 0) {
-      alert(language === 'zh' ? '请先进行一些对话' : 'Please have some dialogue first')
+      showInfoDialog(
+        language === 'zh' ? '提示' : 'Notice',
+        language === 'zh' ? '请先进行一些对话' : 'Please have some dialogue first'
+      )
       return
     }
 
@@ -113,9 +163,13 @@ export default function DialoguePage({ params }: { params: { id: string } }) {
       // 结束对话并获取简要大纲
       const response = await api.endDialogue(novelId)
       setBriefOutline(response.brief_outline)
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to complete dialogue:', error)
-      alert(language === 'zh' ? '完成对话失败：' + (error.response?.data?.detail || '未知错误') : 'Failed to complete dialogue: ' + (error.response?.data?.detail || 'Unknown error'))
+      const errorMessage = getErrorMessage(error)
+      showInfoDialog(
+        language === 'zh' ? '操作失败' : 'Operation Failed',
+        language === 'zh' ? '完成对话失败：' + errorMessage : 'Failed to complete dialogue: ' + errorMessage
+      )
     } finally {
       setCompleting(false)
     }
@@ -125,11 +179,15 @@ export default function DialoguePage({ params }: { params: { id: string } }) {
     setConfirming(true)
     try {
       // 确认简要大纲并生成详细大纲
-      await api.confirmOutline(novelId)
+      await api.confirmOutline(novelId, { target_chapters: targetChapters })
       router.push(`/novels/${novelId}/outline`)
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to confirm outline:', error)
-      alert(language === 'zh' ? '生成大纲失败：' + (error.response?.data?.detail || '未知错误') : 'Failed to generate outline: ' + (error.response?.data?.detail || 'Unknown error'))
+      const errorMessage = getErrorMessage(error)
+      showInfoDialog(
+        language === 'zh' ? '生成失败' : 'Generation Failed',
+        language === 'zh' ? '生成大纲失败：' + errorMessage : 'Failed to generate outline: ' + errorMessage
+      )
       setConfirming(false)
     }
   }
@@ -200,6 +258,37 @@ export default function DialoguePage({ params }: { params: { id: string } }) {
           </Card>
 
           {/* Actions */}
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle>{language === 'zh' ? '确认篇幅' : 'Confirm Length'}</CardTitle>
+              <CardDescription>
+                {language === 'zh'
+                  ? '设置目标章节数，后续详细大纲将按该规模生成。'
+                  : 'Set the target number of chapters for detailed outline generation.'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="max-w-xs">
+                <Input
+                  type="number"
+                  min={5}
+                  max={200}
+                  step={1}
+                  value={targetChapters}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value, 10)
+                    if (!Number.isNaN(v)) {
+                      setTargetChapters(Math.min(200, Math.max(5, v)))
+                    }
+                  }}
+                />
+                <p className="text-xs text-muted-foreground mt-2">
+                  {language === 'zh' ? '建议范围：5-200 章' : 'Recommended range: 5-200 chapters'}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="flex gap-4">
             <Button
               onClick={handleConfirmOutline}
@@ -346,31 +435,59 @@ export default function DialoguePage({ params }: { params: { id: string } }) {
         </Card>
 
         {/* Actions */}
-        <div className="flex gap-4">
+        <div className="grid grid-cols-3 gap-4">
           <Button
             onClick={handleComplete}
             disabled={messages.length === 0 || sending || completing}
-            className="flex-1"
+            variant="outline"
           >
             {completing ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                {language === 'zh' ? '生成简要大纲中...' : 'Generating brief outline...'}
+                {language === 'zh' ? '生成中...' : 'Generating...'}
               </>
             ) : (
               <>
                 <CheckCircle className="mr-2 h-4 w-4" />
-                {language === 'zh' ? '完成对话' : 'Complete Dialogue'}
+                {language === 'zh' ? '我满意了' : "I'm satisfied"}
               </>
             )}
           </Button>
-          <Link href={`/novels/${novelId}`} className="flex-1">
+          <Button
+            onClick={handleComplete}
+            disabled={messages.length === 0 || sending || completing}
+            variant="default"
+            className="font-semibold"
+          >
+            {completing ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                {language === 'zh' ? '生成中...' : 'Generating...'}
+              </>
+            ) : (
+              <>
+                <CheckCircle className="mr-2 h-4 w-4" />
+                {language === 'zh' ? '停止提问，直接生成' : 'Stop & Generate'}
+              </>
+            )}
+          </Button>
+          <Link href={`/novels/${novelId}`}>
             <Button variant="outline" className="w-full">
               {language === 'zh' ? '稍后再说' : 'Later'}
             </Button>
           </Link>
         </div>
       </main>
+
+      <Dialog
+        open={infoDialogOpen}
+        title={infoDialogTitle}
+        description={infoDialogMessage}
+        hideCancel
+        confirmText={language === 'zh' ? '知道了' : 'OK'}
+        onCancel={() => setInfoDialogOpen(false)}
+        onConfirm={() => setInfoDialogOpen(false)}
+      />
     </div>
   )
 }
