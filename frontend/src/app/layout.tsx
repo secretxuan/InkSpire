@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import './globals.css'
+import { AuthProvider } from '@/components/providers'
+import { GlobalLanguageSwitcher } from '@/components/global-language-switcher'
+import { GlobalUserGuideEntry } from '@/components/global-user-guide-entry'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -16,7 +19,13 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={inter.className}>{children}</body>
+      <body className={inter.className}>
+        <AuthProvider>
+          <GlobalUserGuideEntry />
+          <GlobalLanguageSwitcher />
+          {children}
+        </AuthProvider>
+      </body>
     </html>
   )
 }

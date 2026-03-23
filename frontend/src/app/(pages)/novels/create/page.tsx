@@ -13,7 +13,7 @@ import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 
 const GENRES: Genre[] = [
-  // 西方类型
+  // 当前后端支持的类型
   'fantasy',
   'sci_fi',
   'mystery',
@@ -25,14 +25,21 @@ const GENRES: Genre[] = [
   'young_adult',
   'adventure',
   'general_fiction',
-  // 中国小说类型
-  'wuxia',  // 武侠
-  'xianxia',  // 修仙
-  'xuanhuan',  // 玄幻
-  'shuangwen',  // 爽文
-  'dushi',  // 都市
-  'lishi',  // 历史
 ]
+
+function getErrorMessage(err: unknown, language: Language): string {
+  if (err && typeof err === 'object') {
+    const maybeError = err as { userMessage?: unknown; message?: unknown }
+    if (typeof maybeError.userMessage === 'string' && maybeError.userMessage.trim()) {
+      return maybeError.userMessage
+    }
+    if (typeof maybeError.message === 'string' && maybeError.message.trim()) {
+      return maybeError.message
+    }
+  }
+
+  return language === 'zh' ? '创建小说失败，请重试' : 'Failed to create novel. Please try again.'
+}
 
 export default function CreateNovelPage() {
   const router = useRouter()
@@ -83,10 +90,9 @@ export default function CreateNovelPage() {
       addNovel(novel)
 
       router.push(`/novels/${novel.id}`)
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to create novel:', err)
-      const errorMsg = err.response?.data?.detail || (language === 'zh' ? '创建小说失败，请重试' : 'Failed to create novel. Please try again.')
-      setError(errorMsg)
+      setError(getErrorMessage(err, language))
     } finally {
       setLoading(false)
     }

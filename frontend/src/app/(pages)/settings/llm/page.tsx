@@ -3,11 +3,13 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { api } from '@/lib/api'
+import { useLanguageStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { ArrowLeft, Settings, Save, Trash2, CheckCircle } from 'lucide-react'
+import { ArrowLeft, Settings, Trash2, CheckCircle } from 'lucide-react'
 
 interface LLMConfig {
   id: number
@@ -23,11 +25,14 @@ interface LLMConfig {
 
 export default function LLMSettingsPage() {
   const router = useRouter()
+  const { language } = useLanguageStore()
+  const isZh = language === 'zh'
   const [config, setConfig] = useState<LLMConfig | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
 
   const [formData, setFormData] = useState({
     provider_name: '',
@@ -66,6 +71,7 @@ export default function LLMSettingsPage() {
 
   useEffect(() => {
     loadConfig()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const loadConfig = async () => {
@@ -81,7 +87,7 @@ export default function LLMSettingsPage() {
           model_name: data.model_name,
         })
       }
-    } catch (err) {
+    } catch {
       // Config doesn't exist yet, that's ok
       console.log('No LLM config found')
     } finally {
@@ -113,31 +119,28 @@ export default function LLMSettingsPage() {
     try {
       if (config) {
         // Update existing config
-        await api.put('/users/llm-config', formData)
+        await api.updateLLMConfig(formData)
       } else {
         // Create new config
-        await api.post('/users/llm-config', formData)
+        await api.createLLMConfig(formData)
       }
       setSuccess(true)
       setTimeout(() => setSuccess(false), 3000)
       await loadConfig()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save configuration')
+      setError(err instanceof Error ? err.message : (isZh ? '保存配置失败' : 'Failed to save configuration'))
     } finally {
       setSaving(false)
     }
   }
 
-  const handleDelete = async () => {
-    if (!confirm('Are you sure you want to delete your LLM configuration?')) {
-      return
-    }
-
+  const confirmDelete = async () => {
     setSaving(true)
     setError(null)
 
     try {
-      await api.delete('/users/llm-config')
+      await api.deleteLLMConfig()
+      setDeleteDialogOpen(false)
       setConfig(null)
       setFormData({
         provider_name: '',
@@ -146,7 +149,7 @@ export default function LLMSettingsPage() {
         model_name: '',
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete configuration')
+      setError(err instanceof Error ? err.message : (isZh ? '删除配置失败' : 'Failed to delete configuration'))
     } finally {
       setSaving(false)
     }
@@ -166,7 +169,7 @@ export default function LLMSettingsPage() {
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-          <p className="mt-4 text-muted-foreground">Loading settings...</p>
+          <p className="mt-4 text-muted-foreground">{isZh ? '加载设置中...' : 'Loading settings...'}</p>
         </div>
       </div>
     )
@@ -182,7 +185,7 @@ export default function LLMSettingsPage() {
             className="flex items-center text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back
+            {isZh ? '返回' : 'Back'}
           </button>
         </div>
       </header>
@@ -194,34 +197,34 @@ export default function LLMSettingsPage() {
           <div className="mb-8">
             <h1 className="text-3xl font-bold flex items-center gap-2">
               <Settings className="h-8 w-8" />
-              LLM Configuration
+              {isZh ? 'LLM 配置' : 'LLM Configuration'}
             </h1>
             <p className="text-muted-foreground mt-2">
-              Configure your custom LLM provider (OpenAI-compatible APIs only)
+              {isZh ? '配置你的自定义 LLM 提供商（仅支持 OpenAI 兼容 API）' : 'Configure your custom LLM provider (OpenAI-compatible APIs only)'}
             </p>
           </div>
 
           {/* Info card */}
           <Card className="mb-6 border-blue-200 bg-blue-50 dark:bg-blue-950">
             <CardHeader>
-              <CardTitle className="text-lg">How it works</CardTitle>
+              <CardTitle className="text-lg">{isZh ? '使用说明' : 'How it works'}</CardTitle>
             </CardHeader>
             <CardContent className="text-sm space-y-2">
-              <p>Configure any OpenAI-compatible API provider to use for novel generation:</p>
+              <p>{isZh ? '你可以配置任意 OpenAI 兼容 API 提供商用于小说生成：' : 'Configure any OpenAI-compatible API provider to use for novel generation:'}</p>
               <ul className="list-disc pl-5 space-y-1">
-                <li><strong>Base URL:</strong> Your API endpoint (e.g., <code>https://api.openai.com/v1</code>)</li>
-                <li><strong>API Key:</strong> Your service API key</li>
-                <li><strong>Model:</strong> Model name (e.g., <code>gpt-4o</code>, <code>deepseek-chat</code>)</li>
+                <li><strong>{isZh ? 'Base URL' : 'Base URL'}:</strong> {isZh ? '你的 API 地址（例如' : 'Your API endpoint (e.g., '}<code>https://api.openai.com/v1</code>{isZh ? '）' : ')'}</li>
+                <li><strong>{isZh ? 'API Key' : 'API Key'}:</strong> {isZh ? '你的服务 API 密钥' : 'Your service API key'}</li>
+                <li><strong>{isZh ? 'Model' : 'Model'}:</strong> {isZh ? '模型名称（例如' : 'Model name (e.g., '}<code>gpt-4o</code>, <code>deepseek-chat</code>{isZh ? '）' : ')'}</li>
               </ul>
-              <p className="mt-2">Once configured, all AI generation will use your custom provider instead of the default.</p>
+              <p className="mt-2">{isZh ? '配置后，所有 AI 生成功能将优先使用你的自定义提供商。' : 'Once configured, all AI generation will use your custom provider instead of the default.'}</p>
             </CardContent>
           </Card>
 
           {/* Presets */}
           <Card className="mb-6">
             <CardHeader>
-              <CardTitle>Quick Presets</CardTitle>
-              <CardDescription>Choose a popular provider to auto-fill configuration</CardDescription>
+              <CardTitle>{isZh ? '快速预设' : 'Quick Presets'}</CardTitle>
+              <CardDescription>{isZh ? '选择常见提供商自动填充配置' : 'Choose a popular provider to auto-fill configuration'}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -242,21 +245,21 @@ export default function LLMSettingsPage() {
           {/* Configuration form */}
           <Card>
             <CardHeader>
-              <CardTitle>Your Configuration</CardTitle>
+              <CardTitle>{isZh ? '你的配置' : 'Your Configuration'}</CardTitle>
               <CardDescription>
-                {config ? 'Update your LLM configuration' : 'Create your LLM configuration'}
+                {config ? (isZh ? '更新你的 LLM 配置' : 'Update your LLM configuration') : (isZh ? '创建你的 LLM 配置' : 'Create your LLM configuration')}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={(e) => { e.preventDefault(); handleSave(); }} className="space-y-4">
                 {/* Provider Name */}
                 <div>
-                  <Label htmlFor="provider_name">Provider Name</Label>
+                  <Label htmlFor="provider_name">{isZh ? '提供商名称' : 'Provider Name'}</Label>
                   <Input
                     id="provider_name"
                     value={formData.provider_name}
                     onChange={(e) => setFormData({ ...formData, provider_name: e.target.value })}
-                    placeholder="e.g., OpenAI, DeepSeek, LocalLLM"
+                    placeholder={isZh ? '例如：OpenAI、DeepSeek、LocalLLM' : 'e.g., OpenAI, DeepSeek, LocalLLM'}
                     required
                   />
                 </div>
@@ -272,7 +275,7 @@ export default function LLMSettingsPage() {
                     required
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Must include /v1 suffix for OpenAI-compatible APIs
+                    {isZh ? 'OpenAI 兼容 API 通常需包含 /v1 后缀' : 'Must include /v1 suffix for OpenAI-compatible APIs'}
                   </p>
                 </div>
 
@@ -291,7 +294,7 @@ export default function LLMSettingsPage() {
 
                 {/* Model Name */}
                 <div>
-                  <Label htmlFor="model_name">Model Name</Label>
+                  <Label htmlFor="model_name">{isZh ? '模型名称' : 'Model Name'}</Label>
                   <Input
                     id="model_name"
                     value={formData.model_name}
@@ -300,7 +303,7 @@ export default function LLMSettingsPage() {
                     required
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Exact model name as required by the API
+                    {isZh ? '请填写 API 要求的精确模型名' : 'Exact model name as required by the API'}
                   </p>
                 </div>
 
@@ -308,7 +311,7 @@ export default function LLMSettingsPage() {
                 {success && (
                   <div className="flex items-center gap-2 text-green-600 bg-green-50 p-3 rounded-md border border-green-200">
                     <CheckCircle className="h-4 w-4" />
-                    <span>Configuration saved successfully!</span>
+                    <span>{isZh ? '配置保存成功！' : 'Configuration saved successfully!'}</span>
                   </div>
                 )}
 
@@ -322,17 +325,17 @@ export default function LLMSettingsPage() {
                 {/* Actions */}
                 <div className="flex gap-4">
                   <Button type="submit" disabled={saving}>
-                    {saving ? 'Saving...' : 'Save Configuration'}
+                    {saving ? (isZh ? '保存中...' : 'Saving...') : (isZh ? '保存配置' : 'Save Configuration')}
                   </Button>
                   {config && (
                     <Button
                       type="button"
                       variant="destructive"
-                      onClick={handleDelete}
+                      onClick={() => setDeleteDialogOpen(true)}
                       disabled={saving}
                     >
                       <Trash2 className="h-4 w-4 mr-2" />
-                      Delete
+                      {isZh ? '删除' : 'Delete'}
                     </Button>
                   )}
                 </div>
@@ -340,25 +343,37 @@ export default function LLMSettingsPage() {
             </CardContent>
           </Card>
 
+          <Dialog
+            open={deleteDialogOpen}
+            title={isZh ? '删除 LLM 配置' : 'Delete LLM Configuration'}
+            description={isZh ? '确定要删除当前 LLM 配置吗？删除后将恢复默认配置。' : 'Are you sure you want to delete your current LLM configuration? This will revert to defaults.'}
+            cancelText={isZh ? '取消' : 'Cancel'}
+            confirmText={isZh ? '确认删除' : 'Delete'}
+            destructive
+            loading={saving}
+            onCancel={() => setDeleteDialogOpen(false)}
+            onConfirm={confirmDelete}
+          />
+
           {/* Current status */}
           {config && (
             <Card className="mt-6">
               <CardHeader>
-                <CardTitle>Current Configuration</CardTitle>
+                <CardTitle>{isZh ? '当前配置' : 'Current Configuration'}</CardTitle>
               </CardHeader>
               <CardContent className="text-sm space-y-1">
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="text-muted-foreground">Provider:</div>
+                  <div className="text-muted-foreground">{isZh ? '提供商：' : 'Provider:'}</div>
                   <div>{config.provider_name}</div>
                   <div className="text-muted-foreground">Base URL:</div>
                   <div className="font-mono text-xs">{config.base_url}</div>
-                  <div className="text-muted-foreground">Model:</div>
+                  <div className="text-muted-foreground">{isZh ? '模型：' : 'Model:'}</div>
                   <div>{config.model_name}</div>
-                  <div className="text-muted-foreground">Status:</div>
-                  <div>{config.is_active ? 'Active' : 'Inactive'}</div>
+                  <div className="text-muted-foreground">{isZh ? '状态：' : 'Status:'}</div>
+                  <div>{config.is_active ? (isZh ? '启用' : 'Active') : (isZh ? '未启用' : 'Inactive')}</div>
                 </div>
                 <div className="text-xs text-muted-foreground mt-2">
-                  Last updated: {new Date(config.updated_at).toLocaleString()}
+                  {isZh ? '最后更新：' : 'Last updated:'} {new Date(config.updated_at).toLocaleString()}
                 </div>
               </CardContent>
             </Card>
