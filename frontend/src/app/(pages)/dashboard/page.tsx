@@ -1,46 +1,61 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { api } from '@/lib/api'
 import { useAuthStore, useNovelStore, useLanguageStore } from '@/lib/store'
 import { t, getGenreLabel } from '@/lib/i18n'
-import { Novel } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Plus, BookOpen, Clock } from 'lucide-react'
-import { LanguageSwitcher } from '@/components/language-switcher'
 import { Settings } from 'lucide-react'
 
 export default function DashboardPage() {
   const router = useRouter()
-  const { user, logout } = useAuthStore()
-  const { novels, setNovels, addNovel } = useNovelStore()
+  const { user, logout, isInitialized } = useAuthStore()
+  const { novels, setNovels } = useNovelStore()
   const { language } = useLanguageStore()
   const [loading, setLoading] = useState(true)
 
+  const getErrorMessage = (err: unknown): string => {
+    if (err && typeof err === 'object') {
+      const obj = err as { userMessage?: string; message?: string }
+      return obj.userMessage || obj.message || 'Failed to load novels'
+    }
+    return 'Failed to load novels'
+  }
+
+  const loadNovels = useCallback(async () => {
+    try {
+      const data = await api.listNovels()
+      setNovels(data)
+    } catch (error: unknown) {
+      console.error('Failed to load novels:', error)
+      const errorMessage = getErrorMessage(error)
+      console.error('Error details:', errorMessage)
+    } finally {
+      setLoading(false)
+    }
+  }, [setNovels])
+
   useEffect(() => {
     const checkAuth = async () => {
+      // Wait for auth state to be initialized
+      if (!isInitialized) {
+        return
+      }
+
+      // Only redirect to login if initialized and no user
       if (!user) {
         router.push('/auth/login')
         return
       }
+
       await loadNovels()
     }
     checkAuth()
-  }, [user])
-
-  const loadNovels = async () => {
-    try {
-      const data = await api.listNovels()
-      setNovels(data)
-    } catch (error) {
-      console.error('Failed to load novels:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
+  }, [isInitialized, user, router, loadNovels])
 
   const handleCreateNovel = async () => {
     router.push('/novels/create')
@@ -70,7 +85,6 @@ export default function DashboardPage() {
         <div className="container mx-auto px-4 py-4 flex justify-between items-center">
           <h1 className="text-2xl font-bold">InkSpire</h1>
           <div className="flex items-center gap-4">
-            <LanguageSwitcher />
             <Link
               href="/settings/llm"
               className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1"

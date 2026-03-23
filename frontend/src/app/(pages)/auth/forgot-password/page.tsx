@@ -4,12 +4,15 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { api } from '@/lib/api'
+import { useLanguageStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ArrowLeft, Mail } from 'lucide-react'
 
 export default function ForgotPasswordPage() {
   const router = useRouter()
+  const { language } = useLanguageStore()
+  const isZh = language === 'zh'
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -26,7 +29,7 @@ export default function ForgotPasswordPage() {
       setSuccess(true)
     } catch (err: any) {
       console.error('Password reset request failed:', err)
-      setError('Failed to send password reset email. Please try again.')
+      setError(isZh ? '发送重置邮件失败，请重试。' : 'Failed to send password reset email. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -42,20 +45,20 @@ export default function ForgotPasswordPage() {
             </div>
             <CardTitle className="text-2xl text-center">Check Your Email</CardTitle>
             <CardDescription className="text-center">
-              We've sent a password reset link to your email address if an account exists.
+              {isZh ? '如果该邮箱存在账号，我们已发送密码重置链接。' : "We've sent a password reset link to your email address if an account exists."}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground text-center">
-                Please check your email and click the link to reset your password.
+                {isZh ? '请检查邮箱并点击链接重置密码。' : 'Please check your email and click the link to reset your password.'}
               </p>
               <Button
                 onClick={() => router.push('/auth/login')}
                 className="w-full"
                 variant="outline"
               >
-                Back to Login
+                {isZh ? '返回登录' : 'Back to Login'}
               </Button>
             </div>
           </CardContent>
@@ -68,9 +71,9 @@ export default function ForgotPasswordPage() {
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">Forgot Password?</CardTitle>
+          <CardTitle className="text-2xl">{isZh ? '忘记密码？' : 'Forgot Password?'}</CardTitle>
           <CardDescription>
-            Enter your email address and we'll send you a link to reset your password.
+            {isZh ? '输入你的邮箱，我们会发送重置密码链接。' : "Enter your email address and we'll send you a link to reset your password."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -88,7 +91,7 @@ export default function ForgotPasswordPage() {
 
             <div>
               <label htmlFor="email" className="block text-sm font-medium mb-2">
-                Email Address
+                {isZh ? '邮箱地址' : 'Email Address'}
               </label>
               <input
                 id="email"
@@ -96,13 +99,13 @@ export default function ForgotPasswordPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                placeholder="your@email.com"
+                placeholder={isZh ? 'your@email.com' : 'your@email.com'}
                 required
               />
             </div>
 
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Sending...' : 'Send Reset Link'}
+              {loading ? (isZh ? '发送中...' : 'Sending...') : (isZh ? '发送重置链接' : 'Send Reset Link')}
             </Button>
 
             <div className="text-center space-y-2">
@@ -111,7 +114,7 @@ export default function ForgotPasswordPage() {
                 className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
               >
                 <ArrowLeft className="h-3 w-3" />
-                Back to Login
+                {isZh ? '返回登录' : 'Back to Login'}
               </Link>
             </div>
           </form>

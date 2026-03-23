@@ -4,13 +4,15 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { api } from '@/lib/api'
-import { useAuthStore } from '@/lib/store'
+import { useAuthStore, useLanguageStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 export default function LoginPage() {
   const router = useRouter()
   const { setAuth } = useAuthStore()
+  const { language } = useLanguageStore()
+  const isZh = language === 'zh'
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -32,10 +34,11 @@ export default function LoginPage() {
       router.push('/dashboard')
     } catch (err: any) {
       console.error('Login error:', err)
-      const errorMessage = err.response?.data?.detail ||
+      const errorMessage = err.userMessage ||
+                          err.response?.data?.detail ||
                           err.response?.data?.error ||
                           err.message ||
-                          'Login failed. Please check your credentials and try again.'
+              (isZh ? '登录失败，请检查账号密码后重试。' : 'Login failed. Please check your credentials and try again.')
       setError(typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage))
     } finally {
       setLoading(false)
@@ -46,8 +49,8 @@ export default function LoginPage() {
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">Welcome to InkSpire</CardTitle>
-          <CardDescription>Sign in to your account to continue</CardDescription>
+          <CardTitle className="text-2xl">{isZh ? '欢迎来到 InkSpire' : 'Welcome to InkSpire'}</CardTitle>
+          <CardDescription>{isZh ? '登录你的账号以继续' : 'Sign in to your account to continue'}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -64,7 +67,7 @@ export default function LoginPage() {
 
             <div>
               <label htmlFor="username" className="block text-sm font-medium mb-2">
-                Username
+                {isZh ? '用户名' : 'Username'}
               </label>
               <input
                 id="username"
@@ -78,7 +81,7 @@ export default function LoginPage() {
 
             <div>
               <label htmlFor="password" className="block text-sm font-medium mb-2">
-                Password
+                {isZh ? '密码' : 'Password'}
               </label>
               <input
                 id="password"
@@ -90,19 +93,19 @@ export default function LoginPage() {
               />
               <div className="mt-2 text-right">
                 <Link href="/auth/forgot-password" className="text-sm text-primary hover:underline">
-                  Forgot password?
+                  {isZh ? '忘记密码？' : 'Forgot password?'}
                 </Link>
               </div>
             </div>
 
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Signing in...' : 'Sign In'}
+              {loading ? (isZh ? '登录中...' : 'Signing in...') : (isZh ? '登录' : 'Sign In')}
             </Button>
 
             <p className="text-center text-sm text-muted-foreground">
-              Don't have an account?{' '}
+              {isZh ? '还没有账号？' : "Don't have an account?"}{' '}
               <Link href="/auth/register" className="text-primary hover:underline">
-                Register
+                {isZh ? '注册' : 'Register'}
               </Link>
             </p>
           </form>

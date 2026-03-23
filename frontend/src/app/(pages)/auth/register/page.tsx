@@ -4,13 +4,15 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { api } from '@/lib/api'
-import { useAuthStore } from '@/lib/store'
+import { useAuthStore, useLanguageStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 export default function RegisterPage() {
   const router = useRouter()
   const { setAuth } = useAuthStore()
+  const { language } = useLanguageStore()
+  const isZh = language === 'zh'
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -23,12 +25,12 @@ export default function RegisterPage() {
     setError('')
 
     if (password !== confirmPassword) {
-      setError('Passwords do not match')
+      setError(isZh ? '两次输入的密码不一致' : 'Passwords do not match')
       return
     }
 
     if (password.length < 8) {
-      setError('Password must be at least 8 characters')
+      setError(isZh ? '密码至少需要 8 个字符' : 'Password must be at least 8 characters')
       return
     }
 
@@ -44,7 +46,7 @@ export default function RegisterPage() {
       const errorMessage = err.response?.data?.detail ||
                           err.response?.data?.error ||
                           err.message ||
-                          'Registration failed. Please try again.'
+                          (isZh ? '注册失败，请重试。' : 'Registration failed. Please try again.')
       setError(typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage))
     } finally {
       setLoading(false)
@@ -55,8 +57,8 @@ export default function RegisterPage() {
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">Create Account</CardTitle>
-          <CardDescription>Join InkSpire and start creating amazing novels</CardDescription>
+          <CardTitle className="text-2xl">{isZh ? '创建账号' : 'Create Account'}</CardTitle>
+          <CardDescription>{isZh ? '加入 InkSpire，开始创作精彩小说' : 'Join InkSpire and start creating amazing novels'}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -73,7 +75,7 @@ export default function RegisterPage() {
 
             <div>
               <label htmlFor="username" className="block text-sm font-medium mb-2">
-                Username
+                {isZh ? '用户名' : 'Username'}
               </label>
               <input
                 id="username"
@@ -88,7 +90,7 @@ export default function RegisterPage() {
 
             <div>
               <label htmlFor="email" className="block text-sm font-medium mb-2">
-                Email
+                {isZh ? '邮箱' : 'Email'}
               </label>
               <input
                 id="email"
@@ -102,7 +104,7 @@ export default function RegisterPage() {
 
             <div>
               <label htmlFor="password" className="block text-sm font-medium mb-2">
-                Password
+                {isZh ? '密码' : 'Password'}
               </label>
               <input
                 id="password"
@@ -117,7 +119,7 @@ export default function RegisterPage() {
 
             <div>
               <label htmlFor="confirmPassword" className="block text-sm font-medium mb-2">
-                Confirm Password
+                {isZh ? '确认密码' : 'Confirm Password'}
               </label>
               <input
                 id="confirmPassword"
@@ -131,13 +133,13 @@ export default function RegisterPage() {
             </div>
 
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Creating account...' : 'Create Account'}
+              {loading ? (isZh ? '创建中...' : 'Creating account...') : (isZh ? '创建账号' : 'Create Account')}
             </Button>
 
             <p className="text-center text-sm text-muted-foreground">
-              Already have an account?{' '}
+              {isZh ? '已有账号？' : 'Already have an account?'}{' '}
               <Link href="/auth/login" className="text-primary hover:underline">
-                Sign In
+                {isZh ? '登录' : 'Sign In'}
               </Link>
             </p>
           </form>
