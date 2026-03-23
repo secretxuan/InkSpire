@@ -30,6 +30,7 @@ class Chapter(Base):
 
     # Relationships
     novel = relationship("Novel", back_populates="chapters")
+    versions = relationship("ChapterVersion", back_populates="chapter", cascade="all, delete-orphan")
 
     # Performance indexes
     __table_args__ = (
