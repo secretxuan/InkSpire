@@ -5,7 +5,6 @@ from app.services.llm.base import BaseLLM
 from app.services.llm.claude import ClaudeLLM
 from app.services.llm.openai import OpenAILLM
 from app.services.llm.nvidia import NvidiaLLM
-from app.services.llm.mock import MockLLM
 from app.services.llm.custom_openai import CustomOpenAILLM
 
 
@@ -52,13 +51,10 @@ class LLMFactory:
                 api_key = os.getenv("OPENAI_API_KEY")
             elif provider == "nvidia":
                 api_key = os.getenv("NVIDIA_API_KEY")
-            elif provider == "mock":
-                # Mock doesn't need an API key
-                api_key = "mock"
             else:
                 raise ValueError(f"Unsupported LLM provider: {provider}")
 
-        if not api_key and provider != "mock":
+        if not api_key:
             raise ValueError(f"API key not provided for {provider}")
 
         # Create instance based on provider
@@ -68,8 +64,6 @@ class LLMFactory:
             instance = OpenAILLM(api_key=api_key)
         elif provider == "nvidia":
             instance = NvidiaLLM(api_key=api_key)
-        elif provider == "mock":
-            instance = MockLLM(api_key=api_key)
         elif provider == "custom":
             # Custom OpenAI-compatible implementation
             instance = CustomOpenAILLM(
@@ -88,7 +82,7 @@ class LLMFactory:
     @classmethod
     def get_available_providers(cls) -> list[str]:
         """Get list of available LLM providers"""
-        return ["claude", "openai", "nvidia", "mock"]
+        return ["claude", "openai", "nvidia"]
 
     @classmethod
     def clear_cache(cls):
