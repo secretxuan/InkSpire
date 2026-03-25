@@ -148,6 +148,7 @@ export interface CharacterListItem {
   role: string
   first_appearance_chapter: number | null
   character_arc_status?: string | null
+  importance_score?: number
   source?: string
   decision_status?: string
   decision_created_at?: string | null

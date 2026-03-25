@@ -5,13 +5,13 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { api } from '@/lib/api'
 import { useAuthStore, useLanguageStore, useNovelStore } from '@/lib/store'
-import { Chapter, CharacterListItem, ChapterDependencyListItem, UnpaidForeshadowing, WorldSettingItem, WorldSettingType } from '@/types'
+import { Chapter, CharacterListItem, CharacterRelationshipListItem, ChapterDependencyListItem, UnpaidForeshadowing, WorldSettingItem, WorldSettingType } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
-import { ArrowLeft, BookOpen, FileText, MessageSquare, Sparkles } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, FileText, Loader2, MessageSquare, Sparkles, X } from 'lucide-react'
 
 export default function NovelDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter()
@@ -33,6 +33,7 @@ export default function NovelDetailPage({ params }: { params: { id: string } }) 
   const [worldSettings, setWorldSettings] = useState<WorldSettingItem[]>([])
   const [dependencies, setDependencies] = useState<ChapterDependencyListItem[]>([])
   const [unpaidForeshadowings, setUnpaidForeshadowings] = useState<UnpaidForeshadowing[]>([])
+  const [relationships, setRelationships] = useState<CharacterRelationshipListItem[]>([])
 
   const [characterName, setCharacterName] = useState('')
   const [characterRole, setCharacterRole] = useState('supporting')
@@ -55,6 +56,7 @@ export default function NovelDetailPage({ params }: { params: { id: string } }) 
   const [relationshipCharId, setRelationshipCharId] = useState('')
   const [relationshipRelatedId, setRelationshipRelatedId] = useState('')
   const [relationshipType, setRelationshipType] = useState('ally')
+  const [decisionActionKey, setDecisionActionKey] = useState<string | null>(null)
   const hasInitializedRef = useRef(false)
 
   const novelId = parseInt(params.id)
@@ -115,11 +117,12 @@ export default function NovelDetailPage({ params }: { params: { id: string } }) 
 
   const loadStoryManagerData = useCallback(async () => {
     try {
-      const [charactersResult, worldSettingsResult, dependenciesResult, foreshadowingsResult] = await Promise.allSettled([
+      const [charactersResult, worldSettingsResult, dependenciesResult, foreshadowingsResult, relationshipsResult] = await Promise.allSettled([
         api.getCharacters(novelId),
         api.getWorldSettings(novelId),
         api.getChapterDependencies(novelId, true),
         api.getUnpaidForeshadowings(novelId),
+        api.getCharacterRelationships(novelId),
       ])
 
       if (charactersResult.status === 'fulfilled') {
@@ -133,6 +136,9 @@ export default function NovelDetailPage({ params }: { params: { id: string } }) 
       }
       if (foreshadowingsResult.status === 'fulfilled') {
         setUnpaidForeshadowings(foreshadowingsResult.value.items)
+      }
+      if (relationshipsResult.status === 'fulfilled') {
+        setRelationships(relationshipsResult.value.items)
       }
     } catch (err) {
       console.error('Failed to load story manager data', err)
@@ -324,6 +330,28 @@ export default function NovelDetailPage({ params }: { params: { id: string } }) 
     }
   }
 
+  const handleDecisionAction = async (
+    entityType: 'character' | 'world_setting' | 'foreshadowing' | 'dependency',
+    entityId: number,
+    action: 'accept' | 'reject'
+  ) => {
+    const key = `${action}:${entityType}:${entityId}`
+    setDecisionActionKey(key)
+    try {
+      if (action === 'accept') {
+        await api.acceptStoryManagerDecision(novelId, entityType, entityId)
+      } else {
+        await api.rejectStoryManagerDecision(novelId, entityType, entityId)
+      }
+      await Promise.all([loadStoryManagerData(), loadFeatureStats()])
+      setError('')
+    } catch (e: unknown) {
+      setError(getErrorMessage(e, 'Failed to update decision status'))
+    } finally {
+      setDecisionActionKey(null)
+    }
+  }
+
   const handleGenerateOutline = async () => {
     if (!currentNovel) return
 
@@ -391,6 +419,45 @@ export default function NovelDetailPage({ params }: { params: { id: string } }) 
     if (status === 'accepted') return 'bg-green-100 text-green-700'
     if (status === 'rejected') return 'bg-red-100 text-red-700'
     return 'bg-amber-100 text-amber-700'
+  }
+
+  const renderDecisionActions = (
+    entityType: 'character' | 'world_setting' | 'foreshadowing' | 'dependency',
+    entityId: number,
+    decisionStatus?: string
+  ) => {
+    if (decisionStatus !== 'pending') {
+      return null
+    }
+
+    const acceptKey = `accept:${entityType}:${entityId}`
+    const rejectKey = `reject:${entityType}:${entityId}`
+    const isAccepting = decisionActionKey === acceptKey
+    const isRejecting = decisionActionKey === rejectKey
+    const isWorking = isAccepting || isRejecting
+
+    return (
+      <div className="flex gap-2 mt-1">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={isWorking || saving}
+          onClick={() => handleDecisionAction(entityType, entityId, 'accept')}
+        >
+          {isAccepting ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Check className="h-3 w-3 mr-1" />}
+          {isZh ? '接受' : 'Accept'}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={isWorking || saving}
+          onClick={() => handleDecisionAction(entityType, entityId, 'reject')}
+        >
+          {isRejecting ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <X className="h-3 w-3 mr-1" />}
+          {isZh ? '撤销' : 'Reject'}
+        </Button>
+      </div>
+    )
   }
 
   if (loading) {
@@ -587,6 +654,28 @@ export default function NovelDetailPage({ params }: { params: { id: string } }) 
                   />
                 </div>
                 <Button onClick={handleCreateCharacter} disabled={saving} className="w-full">{isZh ? '保存角色' : 'Save Character'}</Button>
+                <div className="space-y-2">
+                  {characters.slice(0, 5).map((item) => (
+                    <div key={item.id} className="border rounded-md p-2 text-sm">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <p className="font-medium line-clamp-1">
+                          {item.name}
+                          <span className="text-muted-foreground"> ({item.role})</span>
+                          {typeof item.importance_score === 'number' ? ` · ${isZh ? '重要度' : 'Importance'} ${item.importance_score}` : ''}
+                        </p>
+                        <div className="flex items-center gap-1">
+                          <span className={`px-2 py-0.5 rounded text-xs ${sourceClassName(item.source)}`}>
+                            {sourceLabel(item.source)}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded text-xs ${decisionStatusClassName(item.decision_status)}`}>
+                            {decisionStatusLabel(item.decision_status)}
+                          </span>
+                        </div>
+                      </div>
+                      {renderDecisionActions('character', item.id, item.decision_status)}
+                    </div>
+                  ))}
+                </div>
               </CardContent>
             </Card>
 
@@ -630,6 +719,7 @@ export default function NovelDetailPage({ params }: { params: { id: string } }) 
                         </div>
                       </div>
                       {item.description && <p className="text-muted-foreground line-clamp-1 mt-1">{item.description}</p>}
+                      {renderDecisionActions('world_setting', item.id, item.decision_status)}
                     </div>
                   ))}
                 </div>
@@ -674,8 +764,11 @@ export default function NovelDetailPage({ params }: { params: { id: string } }) 
                             {decisionStatusLabel(item.decision_status)}
                           </span>
                         </div>
+                        {renderDecisionActions('foreshadowing', item.id, item.decision_status)}
                       </div>
-                      <Button size="sm" variant="outline" onClick={() => handlePayoffForeshadowing(item.id)} disabled={saving}>{isZh ? '回收' : 'Payoff'}</Button>
+                      {item.decision_status === 'pending' ? null : (
+                        <Button size="sm" variant="outline" onClick={() => handlePayoffForeshadowing(item.id)} disabled={saving}>{isZh ? '回收' : 'Payoff'}</Button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -719,8 +812,11 @@ export default function NovelDetailPage({ params }: { params: { id: string } }) 
                             {decisionStatusLabel(dep.decision_status)}
                           </span>
                         </div>
+                        {renderDecisionActions('dependency', dep.id, dep.decision_status)}
                       </div>
-                      <Button size="sm" variant="outline" onClick={() => handleResolveDependency(dep.id)} disabled={saving}>{isZh ? '标记解决' : 'Mark Resolved'}</Button>
+                      {dep.decision_status === 'pending' ? null : (
+                        <Button size="sm" variant="outline" onClick={() => handleResolveDependency(dep.id)} disabled={saving}>{isZh ? '标记解决' : 'Mark Resolved'}</Button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -758,6 +854,21 @@ export default function NovelDetailPage({ params }: { params: { id: string } }) 
               />
               <Input value={relationshipType} onChange={(e) => setRelationshipType(e.target.value)} placeholder={isZh ? '关系类型，如：mentor' : 'relationship type, e.g. mentor'} />
               <Button onClick={handleCreateRelationship} disabled={saving}>{isZh ? '保存关系' : 'Save Relationship'}</Button>
+              <div className="md:col-span-4 space-y-2">
+                {relationships.slice(0, 6).map((item) => (
+                  <div key={item.id} className="border rounded-md p-2 text-sm">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p className="font-medium line-clamp-1">
+                        {item.character_name || item.character_id} → {item.related_character_name || item.related_character_id}
+                      </p>
+                      <span className="text-xs text-muted-foreground">
+                        {isZh ? '强度' : 'Intensity'}: {item.intensity}
+                      </span>
+                    </div>
+                    <p className="text-muted-foreground line-clamp-1 mt-1">{item.relationship_type} · {item.status}</p>
+                  </div>
+                ))}
+              </div>
             </CardContent>
           </Card>
         </div>

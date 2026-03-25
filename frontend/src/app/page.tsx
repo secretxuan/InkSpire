@@ -1,10 +1,38 @@
 'use client'
 
-import { useLanguageStore } from '@/lib/store'
+import { useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { useAuthStore, useLanguageStore } from '@/lib/store'
 
 export default function Home() {
+  const router = useRouter()
+  const { user, isInitialized } = useAuthStore()
   const { language } = useLanguageStore()
   const isZh = language === 'zh'
+
+  useEffect(() => {
+    if (!isInitialized) {
+      return
+    }
+    if (user) {
+      router.replace('/dashboard')
+    }
+  }, [isInitialized, user, router])
+
+  if (!isInitialized) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center p-24">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary mx-auto"></div>
+          <p className="mt-4 text-muted-foreground">{isZh ? '正在检查登录状态...' : 'Checking sign-in status...'}</p>
+        </div>
+      </main>
+    )
+  }
+
+  if (user) {
+    return null
+  }
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center p-24">

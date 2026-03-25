@@ -6,7 +6,11 @@ cd /Users/bytedance/workspace/InkSpire/backend
 # 设置环境变量
 export PYTHONPATH="/Users/bytedance/workspace/InkSpire/backend:$PYTHONPATH"
 export DATABASE_URL="sqlite+aiosqlite:///Users/bytedance/workspace/InkSpire/backend/data/inkspire.db"
-export NVIDIA_API_KEY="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"
+if [ -z "${NVIDIA_API_KEY:-}" ]; then
+	echo "✗ NVIDIA_API_KEY is not set"
+	echo "  Please run: export NVIDIA_API_KEY=your-real-key"
+	exit 1
+fi
 export DEFAULT_LLM_PROVIDER="nvidia"
 export DEFAULT_LLM_MODEL="qwen/qwen3.5-122b-a10b"
 export SECRET_KEY="inkspire-dev-key-2024"

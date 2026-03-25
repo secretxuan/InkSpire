@@ -11,7 +11,9 @@ sys.path.insert(0, '/Users/bytedance/workspace/InkSpire/backend')
 
 # 设置环境变量
 os.environ['DATABASE_URL'] = 'sqlite+aiosqlite:///Users/bytedance/workspace/InkSpire/backend/data/inkspire.db'
-os.environ['NVIDIA_API_KEY'] = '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'
+if not os.getenv('NVIDIA_API_KEY'):
+    raise RuntimeError("NVIDIA_API_KEY is not set. Please export NVIDIA_API_KEY before running this script.")
+os.environ['NVIDIA_API_KEY'] = os.getenv('NVIDIA_API_KEY', '')
 os.environ['DEFAULT_LLM_PROVIDER'] = 'nvidia'
 os.environ['DEFAULT_LLM_MODEL'] = 'qwen/qwen3.5-122b-a10b'
 os.environ['SECRET_KEY'] = 'inkspire-dev-key-2024'

@@ -10,7 +10,11 @@ echo ""
 
 # 设置环境变量
 export PYTHONPATH="/Users/bytedance/workspace/InkSpire/backend:$PYTHONPATH"
-export NVIDIA_API_KEY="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"
+if [ -z "${NVIDIA_API_KEY:-}" ]; then
+    echo "✗ NVIDIA_API_KEY is not set"
+    echo "  Please run: export NVIDIA_API_KEY=your-real-key"
+    exit 1
+fi
 export DEFAULT_LLM_PROVIDER="nvidia"
 export DEFAULT_LLM_MODEL="qwen/qwen3.5-122b-a10b"
 export DATABASE_URL="sqlite:///tmp/test.db"  # 使用SQLite进行测试

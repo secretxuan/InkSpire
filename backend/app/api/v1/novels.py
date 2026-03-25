@@ -144,6 +144,16 @@ def _update_decision_meta(meta: Optional[Dict[str, Any]], status: str, reviewer_
     return next_meta
 
 
+def _importance_score(meta: Optional[Dict[str, Any]]) -> int:
+    meta = meta or {}
+    raw = meta.get("importance_score", 0)
+    try:
+        score = int(raw)
+    except (TypeError, ValueError):
+        score = 0
+    return max(0, min(10, score))
+
+
 @router.post("/", response_model=NovelResponse, status_code=status.HTTP_201_CREATED)
 async def create_novel(
     novel: NovelCreate,
@@ -464,9 +474,18 @@ async def get_characters(
     result = await db.execute(
         select(Character)
         .where(Character.novel_id == novel_id)
-        .order_by(Character.first_appearance_chapter, Character.id)
+        .order_by(Character.id)
     )
     items = result.scalars().all()
+    items = sorted(
+        items,
+        key=lambda item: (
+            _importance_score(item.character_metadata),
+            -(item.first_appearance_chapter or 10**9),
+            -item.id,
+        ),
+        reverse=True,
+    )
     return {
         "total": len(items),
         "items": [
@@ -476,6 +495,7 @@ async def get_characters(
                 "role": item.role.value if hasattr(item.role, "value") else str(item.role),
                 "first_appearance_chapter": item.first_appearance_chapter,
                 "character_arc_status": item.character_arc_status,
+                "importance_score": _importance_score(item.character_metadata),
                 **_extract_decision_fields(item.character_metadata),
             }
             for item in items
@@ -542,7 +562,7 @@ async def get_character_relationships(
             selectinload(CharacterRelationship.related_character),
         )
         .where(CharacterRelationship.novel_id == novel_id)
-        .order_by(CharacterRelationship.id)
+        .order_by(CharacterRelationship.intensity.desc(), CharacterRelationship.id.desc())
     )
     items = result.scalars().all()
     return {

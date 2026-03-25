@@ -13,10 +13,16 @@ echo "API Provider: nvidia"
 echo "Model: qwen/qwen3.5-122b-a10b"
 echo ""
 
+if [ -z "${NVIDIA_API_KEY:-}" ]; then
+	echo "✗ NVIDIA_API_KEY is not set"
+	echo "  Please run: export NVIDIA_API_KEY=your-real-key"
+	exit 1
+fi
+
 # 使用env直接启动，确保环境变量传递
 PYTHONPATH="/Users/bytedance/workspace/InkSpire/backend:$PYTHONPATH" \
 DATABASE_URL="sqlite+aiosqlite:///Users/bytedance/workspace/InkSpire/backend/data/inkspire.db" \
-NVIDIA_API_KEY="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" \
+NVIDIA_API_KEY="${NVIDIA_API_KEY}" \
 DEFAULT_LLM_PROVIDER="nvidia" \
 DEFAULT_LLM_MODEL="qwen/qwen3.5-122b-a10b" \
 SECRET_KEY="inkspire-dev-key-2024" \
